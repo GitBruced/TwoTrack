@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TwoTrack</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <strong>TwoTrack</strong>
+      <label class="toggle">
+        <input type="checkbox" id="enabled" />
+        <span>啟用</span>
+      </label>
+    </header>
+
+    <p class="hint" id="hint">在 Netflix 播放頁開啟後，這裡會列出可選字幕。</p>
+
+    <section class="slots">
+      <label>
+        上排（主）
+        <select id="top"></select>
+      </label>
+      <label>
+        下排（副）
+        <select id="bottom"></select>
+      </label>
+      <div class="row">
+        <button id="swap" type="button">互換</button>
+        <button id="reload" type="button">重新載入字幕</button>
+      </div>
+    </section>
+
+    <section class="options">
+      <label>
+        字級 <output id="fontOut">100%</output>
+        <input type="range" id="font" min="60" max="160" step="5" />
+      </label>
+      <label>
+        距離底部 <output id="bottomOut">8%</output>
+        <input type="range" id="bottomPos" min="2" max="40" step="1" />
+      </label>
+      <label>
+        上排位移 <output id="topOut">0ms</output>
+        <input type="range" id="topOffset" min="-3000" max="3000" step="50" />
+      </label>
+      <label>
+        下排位移 <output id="bottomOffsetOut">0ms</output>
+        <input type="range" id="bottomOffset" min="-3000" max="3000" step="50" />
+      </label>
+      <label class="check">
+        <input type="checkbox" id="hideNative" />
+        <span>隱藏 Netflix 原生字幕</span>
+      </label>
+    </section>
+
+    <footer id="status"></footer>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

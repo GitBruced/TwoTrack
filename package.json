@@ -10,12 +10,15 @@
     ]
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "prepare": "wxt prepare",
+    "typecheck": "wxt prepare && tsc --noEmit",
     "test": "vitest run",
-    "build:spike": "node spike/scripts/build.mjs",
-    "check:extension": "node spike/scripts/check-extension.mjs",
-    "e2e": "node spike/scripts/e2e.mjs",
-    "smoke:extension": "node spike/scripts/smoke-extension.mjs",
+    "build:dev": "node dev/build.mjs",
+    "e2e": "node dev/e2e.mjs",
+    "check:extension": "node scripts/check-extension.mjs",
     "verify": "bash .ulw/verify.cmd"
   },
   "devDependencies": {
@@ -24,6 +27,7 @@
     "jsdom": "^31.0.1",
     "playwright-core": "^1.65.2",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wxt": "0.21.5"
   }
 }

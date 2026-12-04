@@ -12,5 +12,6 @@
     "verbatimModuleSyntax": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["spike/src/**/*.ts", "spike/test/**/*.ts", "spike/scripts/**/*.mjs", "vitest.config.ts"]
+  "include": ["src/**/*.ts", "entrypoints/**/*.ts", "tests/**/*.ts", "dev/**/*.ts", "wxt.config.ts", "vitest.config.ts"],
+  "exclude": ["spike/**", "node_modules", ".output", "dev/harness.js"]
 }

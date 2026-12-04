@@ -1,0 +1,71 @@
+{
+  "results": [
+    {
+      "name": "A: top resolved from track object",
+      "ok": true,
+      "detail": "{\"trackId\":\"T:ja\",\"url\":\"fixtures/ja.vtt\",\"via\":\"A\",\"profile\":\"webvtt-lssdh-ios8\",\"cues\":3,\"error\":null}"
+    },
+    {
+      "name": "A: bottom resolved from track object",
+      "ok": true,
+      "detail": "{\"trackId\":\"T:en\",\"url\":\"fixtures/en-ms.xml\",\"via\":\"A\",\"profile\":\"imsc1.1\",\"cues\":4,\"error\":null}"
+    },
+    {
+      "name": "A: no errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overlay mounted inside player container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "t=2.0 dual text",
+      "ok": true,
+      "detail": "{\"top\":\"おはよう 世界\",\"bottom\":\"Good morning, world\"}"
+    },
+    {
+      "name": "t=4.5 multi-line",
+      "ok": true,
+      "detail": "{\"top\":\"二行目\\n二行目つづき\",\"bottom\":\"Second line\\ncontinues here\"}"
+    },
+    {
+      "name": "t=7.5 next cue",
+      "ok": true,
+      "detail": "{\"top\":\"また明日\",\"bottom\":\"No end attribute\"}"
+    },
+    {
+      "name": "t=9.5 gap hides both rows",
+      "ok": true,
+      "detail": "{\"top\":\"\",\"bottom\":\"\"}"
+    },
+    {
+      "name": "C+D: bottom resolved via graph + switch",
+      "ok": true,
+      "detail": "{\"trackId\":\"T:en\",\"url\":\"fixtures/en-ms.xml\",\"via\":\"C+D\",\"profile\":\"imsc1.1\",\"cues\":4,\"error\":null}"
+    },
+    {
+      "name": "C+D: track was switched and restored",
+      "ok": true,
+      "detail": "switches=2"
+    },
+    {
+      "name": "C+D: dual text still renders",
+      "ok": true,
+      "detail": "{\"top\":\"おはよう 世界\",\"bottom\":\"Good morning, world\"}"
+    },
+    {
+      "name": "no-url: degrades without throwing",
+      "ok": true,
+      "detail": "T:ja: no url (mode no-url); T:en: no url (mode no-url)"
+    },
+    {
+      "name": "no uncaught page errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "consoleErrors": [],
+  "at": "2026-12-04T13:35:19.344Z"
+}

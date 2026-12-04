@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<link rel="icon" href="data:," />
+<title>TwoTrack M0 harness</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #111; color: #eee; font: 14px/1.5 system-ui, sans-serif; padding: 16px; }
+  h1 { font-size: 15px; margin: 0 0 12px; font-weight: 600; }
+  #player { position: relative; width: 480px; height: 270px; background: #000; overflow: hidden; }
+  #video { width: 100%; height: 100%; display: block; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+  button, select { background: #222; color: #eee; border: 1px solid #444; border-radius: 6px; padding: 5px 10px; font: inherit; }
+  button:hover { background: #2c2c2c; }
+  pre { background: #1a1a1a; border: 1px solid #333; border-radius: 6px; padding: 10px; font-size: 12px; white-space: pre-wrap; }
+  .ok { color: #6ee7a8; } .bad { color: #ff8b8b; }
+</style>
+</head>
+<body>
+  <h1>TwoTrack M0 harness — 假 player + 真 &lt;video&gt;</h1>
+
+  <div id="player"><video id="video" src="media/clip.mp4" muted playsinline preload="auto"></video></div>
+
+  <div class="bar">
+    <label>模式
+      <select id="mode">
+        <option value="A">A：track 自帶 URL</option>
+        <option value="C+D">C+D：物件圖 + 換軌</option>
+        <option value="no-url">no-url：都拿不到</option>
+      </select>
+    </label>
+    <button id="resolve">解析兩軌 URL</button>
+    <button data-seek="2">seek 2s</button>
+    <button data-seek="4.5">seek 4.5s</button>
+    <button data-seek="9.5">seek 9.5s</button>
+    <button id="fs">全螢幕</button>
+  </div>
+
+  <pre id="status">初始化中…</pre>
+  <script type="module" src="harness.js"></script>
+</body>
+</html>

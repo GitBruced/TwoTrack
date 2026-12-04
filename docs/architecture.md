@@ -70,3 +70,18 @@ IDLE ──movieId 變更──▶ SESSION_UP ──機會式抓取（播前空�
 1. 機會式抓取的觸發點：`canplay` 前後 vs. 第一次 `play` 事件。
 2. 「字幕同步中…」提示的 UI 形態（overlay 內文字 vs. 角落 toast）。
 3. 遠端設定（降級開關）要不要做——上架審查會問，但可先用「版本診斷 + 明確錯誤訊息」取代。
+
+## 7. M1 實作現況（WXT）
+
+| 入口 | 執行環境 | 職責 |
+|---|---|---|
+| `entrypoints/netflix-main.content.ts` | MAIN（`world: 'MAIN'`） | `state` / `resolve` / `clock` 三個 RPC，只回純資料 |
+| `entrypoints/netflix.content.ts` | ISOLATED | 對話、選軌、fetch 編排、overlay、rAF 同步、換集 |
+| `entrypoints/background.ts` | SW | `tt-fetch`：CDN 抓檔（`Range` 403/416 重試） |
+| `entrypoints/popup/` | 擴充頁 | 兩格語言、開關、字級/位移、重新載入 |
+
+- 訊息：`window.postMessage`（MAIN ↔ ISOLATED，`location.origin`）、`browser.runtime.sendMessage`（ISOLATED ↔ SW）。
+- 選軌：`chooseSlots()` — 儲存值優先，其次音軌語言（上）與介面語言（下），且**兩格語言不同**優先。
+- 啟動順序：上排先載入並開始渲染，下排接著載入（單軌先行）。
+- 快取：`storage.local`，key `cues:v1:<movieId>:<trackId>`，索引上限 60 筆。
+- 原生字幕：overlay 有內容時注入 `[class*="player-timedtext"]{display:none!important}`，失敗即還原。

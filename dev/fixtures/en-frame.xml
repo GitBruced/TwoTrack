@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tt xmlns="http://www.w3.org/ns/ttml"
+    xmlns:ttp="http://www.w3.org/ns/ttml#parameter"
+    ttp:frameRate="24"
+    ttp:frameRateMultiplier="1 1"
+    xml:lang="en">
+  <body>
+    <div>
+      <p begin="00:00:10:12" end="00:00:12:00">Frame based timing</p>
+    </div>
+  </body>
+</tt>

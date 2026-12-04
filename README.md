@@ -1,0 +1,61 @@
+# TwoTrack
+
+Netflix 網頁版的**雙軌字幕**擴充：同時顯示兩種語言的官方字幕，兩格都由使用者指定。
+採「雙軌自繪」——隱藏 Netflix 原生字幕，用自己的 overlay 畫兩行，外觀與位置一致。
+
+- 狀態：**M0 完成（資料路徑已實證）／M1 骨架完成（可載入、可建置、本機驗證通過）**
+- 目標平台：Chrome / Edge（MV3，`minimum_chrome_version: 111`）
+
+## 快速開始
+
+```bash
+pnpm install
+pnpm build                 # 產出 .output/chrome-mv3
+```
+
+載入：`chrome://extensions`（或 `edge://extensions`）→ 開發人員模式 → 載入未封裝 → 選 `.output/chrome-mv3`。
+到 Netflix 播放頁開始播放，右上角擴充圖示 → 選上排/下排語言。
+
+## 開發指令
+
+| 指令 | 作用 |
+|---|---|
+| `pnpm dev` | WXT 開發模式（HMR） |
+| `pnpm test` | vitest（jsdom）：parser / cue index / resolver / pairing / settings / rpc |
+| `pnpm typecheck` | `wxt prepare` + `tsc --noEmit` |
+| `pnpm build:dev` | 打包 `dev/` 假 player harness |
+| `pnpm e2e` | Playwright（Edge headless）跑 harness 雙軌渲染 13 項 |
+| `pnpm check:extension` | 驗 `.output` 的 manifest 與 bundle（15 項） |
+| `pnpm verify` | 上面全部（gate） |
+
+## 目錄
+
+```
+entrypoints/            # WXT 入口
+  netflix-main.content.ts   MAIN world：只碰 window.netflix，回純資料
+  netflix.content.ts        ISOLATED：overlay / 同步 / 設定 / 對話
+  background.ts             SW：CDN 字幕 fetch（繞 CORS）
+  popup/                    兩格語言、樣式、位移
+src/lib/                # 純函式：無 chrome.*、可在 vitest 跑
+  ttml / vtt / cues / parse / walk / resolve / net / probe-core / overlay
+  pairing / settings / protocol / rpc
+src/features/           # fetcher、cache（storage.local）
+dev/                    # 假 player harness（真 <video> + stub netflix）
+tests/lib/              # 單元測試（fixtures 在 dev/fixtures）
+spike/                  # M0 探針（歷史證據，M1 驗收後刪）
+docs/                   # 架構決策
+```
+
+## 關鍵設計
+
+- **資料路徑**：Netflix 的 track 物件不帶 URL，必須「物件圖 C → 換軌 D」解析；已解析軌 4–17ms，需換軌的軌約 437ms。
+- **抓檔**：頁面 fetch 會被 CORS/CSP 擋，一律走 service worker（`host_permissions: *.nflxvideo.net, *.nflxso.net`）。
+- **渲染**：overlay 掛在播放器容器內（全螢幕可見），Shadow DOM 隔離樣式；時間源為 `video.currentTime`。
+- **換集**：以 `movieId` 為閘門，變更即重建 session；字幕快取 key = `movieId + trackId`。
+
+## 已知限制（M2 待辦）
+
+- 圖形字幕（`smpte:image`）不渲染。
+- `StartupOrchestrator` 目前是「上排先、下排後」，尚未做「未解析時暫停 ≤500ms」的保險。
+- 快取只存 storage.local（上限 60 筆），沒有 LRU 以外的淘汰策略。
+- 尚未做上架用的隱私政策與 listing。

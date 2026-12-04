@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Project gate for M0. Run from anywhere; always executes at repo root.
+# M1 gate: typecheck -> unit tests -> WXT build -> manifest/bundle checks
 set -euo pipefail
 cd "$(dirname "$0")/.."
+echo "== wxt prepare =="
+npx wxt prepare
 echo "== typecheck =="
 npx tsc --noEmit
 echo "== tests =="
 npx vitest run
-echo "== build spike =="
-node spike/scripts/build.mjs
-echo "== extension manifest =="
-node spike/scripts/check-extension.mjs
+echo "== build extension =="
+npx wxt build
+echo "== manifest checks =="
+node scripts/check-extension.mjs
 echo "== ok =="
