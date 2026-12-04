@@ -6,7 +6,7 @@ import type { OverlayHandle } from '../src/lib/overlay';
 import { parseSubtitle } from '../src/lib/parse';
 import { chooseSlots } from '../src/lib/pairing';
 import { callMain } from '../src/lib/rpc';
-import { DEFAULT_SETTINGS, normalizeSettings } from '../src/lib/settings';
+import { DEFAULT_SETTINGS, normalizeSettings, overlayVars } from '../src/lib/settings';
 import type { Settings } from '../src/lib/settings';
 import type { MainResolve, MainState } from '../src/lib/protocol';
 import type { TrackMeta } from '../src/lib/types';
@@ -113,6 +113,12 @@ async function loadSlot(active: Session, which: 'top' | 'bottom'): Promise<void>
   void saveCachedCues(active.movieId, slot.trackId, cues, resolved.profile);
 }
 
+function applyOverlayVars(overlay: OverlayHandle): void {
+  for (const [name, value] of Object.entries(overlayVars(settings))) {
+    overlay.root.style.setProperty(name, value);
+  }
+}
+
 function stop(): void {
   const active = session;
   if (!active) return;
@@ -140,7 +146,7 @@ async function start(movieId: string): Promise<void> {
   );
 
   const overlay = createOverlay(container);
-  overlay.root.style.setProperty('--tt-bottom', `${settings.bottomPct}%`);
+  applyOverlayVars(overlay);
 
   const active: Session = {
     movieId,
@@ -198,7 +204,7 @@ export default defineContentScript({
       }
       active.top.offsetMs = settings.topOffsetMs;
       active.bottom.offsetMs = settings.bottomOffsetMs;
-      active.overlay.root.style.setProperty('--tt-bottom', `${settings.bottomPct}%`);
+      applyOverlayVars(active.overlay);
       const pairChanged =
         (settings.topTrackId !== null && settings.topTrackId !== active.top.trackId) ||
         (settings.bottomTrackId !== null && settings.bottomTrackId !== active.bottom.trackId);

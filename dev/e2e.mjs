@@ -111,6 +111,21 @@ try {
 
   check('no uncaught page errors', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '));
 
+  // style wiring: --tt-scale must scale the rows, plate must be transparent
+  const style = await page.evaluate(async () => {
+    const host = document.querySelector('[data-tt-overlay]');
+    const row = host.shadowRoot.querySelector('[data-slot="top"]');
+    await new Promise((r) => requestAnimationFrame(r));
+    const before = parseFloat(getComputedStyle(row).fontSize);
+    host.style.setProperty('--tt-scale', '2');
+    await new Promise((r) => requestAnimationFrame(r));
+    const doubled = parseFloat(getComputedStyle(row).fontSize);
+    host.style.setProperty('--tt-scale', '1');
+    return { before, doubled, bg: getComputedStyle(row).backgroundColor };
+  });
+  check('font scale doubles row size', Math.abs(style.doubled - style.before * 2) < 0.6, `${style.before} -> ${style.doubled}`);
+  check('subtitle plate is fully transparent', /rgba\(0, 0, 0, 0\)|transparent/.test(style.bg), style.bg);
+
   const failed = results.filter((r) => !r.ok);
   for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  — ${r.detail}` : ''}`);
   console.log(`\n${results.length - failed.length}/${results.length} checks passed`);

@@ -34,13 +34,13 @@ export function createOverlay(container: HTMLElement): OverlayHandle {
       .row {
         max-width:82%; text-align:center; white-space:pre-wrap; line-height:1.25;
         color:#fff; font-family:inherit; font-weight:500;
-        text-shadow:0 0 2px #000, 0 1px 3px #000;
-        background:rgba(0,0,0,.55); border-radius:6px; padding:.1em .45em;
+        text-shadow:0 0 3px #000, 0 1px 4px #000;
+        background:var(--tt-bg, transparent); border-radius:6px; padding:.05em .25em;
         box-sizing:border-box;
       }
       .row:empty { display:none; }
-      .row.top    { font-size:calc(var(--tt-px, 720) * 1px * .032); }
-      .row.bottom { font-size:calc(var(--tt-px, 720) * 1px * .026); opacity:.92; }
+      .row.top    { font-size:calc(var(--tt-px, 720) * 1px * .032 * var(--tt-scale, 1)); }
+      .row.bottom { font-size:calc(var(--tt-px, 720) * 1px * .026 * var(--tt-scale, 1)); opacity:.95; }
       .row.img { padding:0; background:transparent; }
       .row.img img { max-width:100%; display:block; }
     </style>

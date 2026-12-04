@@ -39,3 +39,11 @@ export function normalizeSettings(raw: unknown): Settings {
     hideNative: typeof source.hideNative === 'boolean' ? source.hideNative : DEFAULT_SETTINGS.hideNative,
   };
 }
+
+/** CSS custom properties the overlay reads; keeps styling decisions testable. */
+export function overlayVars(settings: Settings): Record<string, string> {
+  return {
+    '--tt-scale': String(Math.round(settings.fontSizePct) / 100),
+    '--tt-bottom': `${settings.bottomPct}%`,
+  };
+}

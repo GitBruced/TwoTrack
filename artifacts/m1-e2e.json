@@ -64,8 +64,18 @@
       "name": "no uncaught page errors",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "font scale doubles row size",
+      "ok": true,
+      "detail": "8.64 -> 17.28"
+    },
+    {
+      "name": "subtitle plate is fully transparent",
+      "ok": true,
+      "detail": "rgba(0, 0, 0, 0)"
     }
   ],
   "consoleErrors": [],
-  "at": "2026-12-04T13:35:19.344Z"
+  "at": "2026-12-04T18:37:54.232Z"
 }
