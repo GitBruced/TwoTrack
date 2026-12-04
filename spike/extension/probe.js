@@ -55,6 +55,96 @@
     return `downloadables present (${meta.profiles.join(",")}) but no usable url`;
   }
 
+  // spike/src/net.ts
+  function sameWindow(event) {
+    return event.source === window || event.source === null;
+  }
+  var pending = /* @__PURE__ */ new Map();
+  var seq = 0;
+  var bridgeState = "unknown";
+  function hasBridge(timeoutMs = 800) {
+    if (bridgeState === "yes") return Promise.resolve(true);
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        window.removeEventListener("message", onPong);
+        if (value) bridgeState = "yes";
+        resolve(value);
+      };
+      const onPong = (event) => {
+        if (sameWindow(event) && event.data?.["__tt"] === "pong") finish(true);
+      };
+      window.addEventListener("message", onPong);
+      window.postMessage({ __tt: "ping" }, location.origin);
+      window.setTimeout(() => finish(false), timeoutMs);
+    });
+  }
+  function bridgeFetch(url, timeoutMs = 15e3) {
+    const id = `tt${++seq}`;
+    return new Promise((resolve) => {
+      const timer = window.setTimeout(() => {
+        pending.delete(id);
+        resolve(null);
+      }, timeoutMs);
+      pending.set(id, (msg) => {
+        window.clearTimeout(timer);
+        const status = typeof msg["status"] === "number" ? msg["status"] : null;
+        const result = {
+          ok: msg["ok"] === true,
+          status,
+          text: typeof msg["text"] === "string" ? msg["text"] : "",
+          via: "extension"
+        };
+        if (typeof msg["contentType"] === "string" && msg["contentType"]) result.contentType = msg["contentType"];
+        if (typeof msg["error"] === "string" && msg["error"]) result.error = msg["error"];
+        resolve(result);
+      });
+      window.postMessage({ __tt: "fetch", id, url }, location.origin);
+    });
+  }
+  var listenerInstalled = false;
+  function installListener() {
+    if (listenerInstalled) return;
+    listenerInstalled = true;
+    window.addEventListener("message", (event) => {
+      if (!sameWindow(event)) return;
+      const data = event.data;
+      if (!data || data["__tt"] !== "fetch-result") return;
+      const id = String(data["id"] ?? "");
+      const cb = pending.get(id);
+      if (!cb) return;
+      pending.delete(id);
+      cb(data);
+    });
+  }
+  async function fetchSubtitleText(url) {
+    installListener();
+    if (await hasBridge()) {
+      const viaExtension = await bridgeFetch(url);
+      if (viaExtension?.ok) return viaExtension;
+      if (viaExtension && !viaExtension.ok) {
+        const fallback = await pageFetch(url);
+        return fallback.ok ? fallback : viaExtension;
+      }
+    }
+    return pageFetch(url);
+  }
+  async function pageFetch(url) {
+    try {
+      const response = await fetch(url, { credentials: "include" });
+      const text = await response.text();
+      const result = { ok: response.ok, status: response.status, text, via: "page" };
+      const contentType = response.headers.get("content-type");
+      if (contentType) result.contentType = contentType;
+      if (!response.ok) result.error = `HTTP ${response.status}`;
+      return result;
+    } catch (err) {
+      return { ok: false, status: null, text: "", via: "page", error: String(err) };
+    }
+  }
+
   // spike/src/ttml.ts
   var DEFAULT_END_S = 10;
   var BR = "";
@@ -341,7 +431,7 @@
   }
 
   // spike/src/probe-entry.ts
-  var VERSION = "0.2.0";
+  var VERSION = "0.3.0";
   var PANEL_ID = "twotrack-m0-panel";
   window.__twotrackProbe = { version: VERSION, at: location.pathname, at_time: Date.now() };
   var checks = /* @__PURE__ */ new Map();
@@ -543,20 +633,30 @@
       };
       if (resolved) {
         log.url = resolved.url;
-        try {
-          const r = await fetch(resolved.url, { credentials: "include" });
-          const text = await r.text();
-          const cues = parseSubtitle(resolved.profile, text);
+        const fetched2 = await fetchSubtitleText(resolved.url);
+        if (fetched2.ok && fetched2.text) {
+          const cues = parseSubtitle(resolved.profile, fetched2.text);
           fetches.push({
             trackId,
-            status: r.status,
-            bytes: text.length,
+            status: fetched2.status,
+            bytes: fetched2.text.length,
             cues: cues.length,
             imageCues: cues.filter((c) => c.image).length,
-            firstLines: cues.slice(0, 3).map((c) => `${c.start.toFixed(2)}-${c.end.toFixed(2)} ${c.text.replace(/\n/g, " / ") || "[image]"}`)
+            firstLines: cues.slice(0, 3).map((c) => `${c.start.toFixed(2)}-${c.end.toFixed(2)} ${c.text.replace(/\n/g, " / ") || "[image]"}`),
+            via: fetched2.via,
+            contentType: fetched2.contentType ?? ""
           });
-        } catch (err) {
-          fetches.push({ trackId, status: null, bytes: 0, cues: 0, imageCues: 0, firstLines: [], error: String(err) });
+        } else {
+          fetches.push({
+            trackId,
+            status: fetched2.status,
+            bytes: 0,
+            cues: 0,
+            imageCues: 0,
+            firstLines: [],
+            via: fetched2.via,
+            error: fetched2.error ?? `HTTP ${fetched2.status ?? "?"}`
+          });
         }
       } else {
         log.error = describeMissingUrl(meta);
@@ -571,7 +671,12 @@
       harvests.length ? harvests.map((h) => `${h.trackId}:${h.via ?? "none"} ${h.elapsedMs ?? "-"}ms${h.error ? ` (${h.error})` : ""}`).join(" | ") : "\u672A\u9078\u64C7\u8ECC\u9053\uFF08\u9078\u55AE\u662F\u5426\u5DF2\u8F09\u5165\uFF1F\uFF09"
     );
     const fetched = fetches.filter((f) => f.status === 200);
-    setCheck("S5", "fetch url after switching back", fetched.length > 0 ? "pass" : "fail", fetches.map((f) => `${f.trackId}:${f.status ?? "ERR"} ${f.bytes}B`).join(" | ") || "\u6C92\u6709\u53EF fetch \u7684 URL");
+    setCheck(
+      "S5",
+      "fetch url after switching back",
+      fetched.length > 0 ? "pass" : "fail",
+      fetches.length ? fetches.map((f) => `${f.trackId}:${f.status ?? "ERR"} ${f.bytes}B via=${f.via ?? "-"}${f.error ? ` (${f.error})` : ""}`).join(" | ") : "\u6C92\u6709\u53EF fetch \u7684 URL"
+    );
     const withCues = fetches.filter((f) => f.cues > 0);
     setCheck(
       "S6",
@@ -811,6 +916,7 @@
     if (!location.pathname.startsWith("/watch/")) return;
     booting = true;
     buildPanel();
+    void hasBridge();
     setCheck("S0", "page", "pass", location.href);
     setCheck("S2", "track list", "todo", "\u7B49\u5F85\u64AD\u653E\u5668\u8207 track list\u2026");
     setCheck("S7", "player clock vs video.currentTime", "todo", "\u7B49\u5F85 <video> \u5143\u7D20\u2026");

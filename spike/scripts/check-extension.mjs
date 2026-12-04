@@ -28,9 +28,18 @@ const script = manifest.content_scripts?.[0] ?? {};
 ok('content script targets netflix.com', JSON.stringify(script.matches) === JSON.stringify(['https://www.netflix.com/*']), JSON.stringify(script.matches));
 ok('content script runs at document_start', script.run_at === 'document_start', script.run_at);
 ok('content script runs in MAIN world', script.world === 'MAIN', script.world);
-ok('host_permissions limited to netflix.com',
-  JSON.stringify(manifest.host_permissions) === JSON.stringify(['https://www.netflix.com/*']),
-  JSON.stringify(manifest.host_permissions));
+const allowedHosts = manifest.host_permissions ?? [];
+ok('host_permissions cover netflix + CDN hosts only',
+  allowedHosts.includes('https://www.netflix.com/*')
+  && allowedHosts.includes('https://*.nflxvideo.net/*')
+  && allowedHosts.every((h) => /^https:\/\/(\*\.)?(www\.)?(netflix\.com|nflxvideo\.net|nflxso\.net)\/\*$/.test(h)),
+  JSON.stringify(allowedHosts));
+
+const worker = manifest.background?.service_worker;
+ok('background service worker present', Boolean(worker) && existsSync(join(extDir, worker)), worker ?? 'none');
+ok('isolated bridge content script present',
+  (manifest.content_scripts ?? []).some((cs) => (cs.js ?? []).includes('bridge.js')),
+  JSON.stringify((manifest.content_scripts ?? []).map((cs) => cs.js)));
 
 const jsFile = script.js?.[0];
 const bundlePath = jsFile ? join(extDir, jsFile) : '';

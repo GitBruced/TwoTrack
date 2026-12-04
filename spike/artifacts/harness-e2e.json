@@ -73,7 +73,7 @@
     {
       "name": "probe: S2 flips to pass by itself",
       "ok": true,
-      "detail": "✅ S0 pagehttp://127.0.0.1:49721/watch/probe-race.html✅ S2 track list2 tracks — ja/subtitles, en/subt"
+      "detail": "✅ S0 pagehttp://127.0.0.1:57237/watch/probe-race.html✅ S2 track list2 tracks — ja/subtitles, en/subt"
     },
     {
       "name": "probe: S4 resolves url",
@@ -97,5 +97,5 @@
     }
   ],
   "consoleErrors": [],
-  "at": "2026-12-04T12:35:03.361Z"
+  "at": "2026-12-04T13:17:10.021Z"
 }

@@ -36,16 +36,16 @@
 
 | # | 檢查 | 目標 | 結果 | 證據 |
 |---|---|---|---|---|
-| S1 | player API + movieId | 取得 session 與 movieId | ⬜ | |
-| S2 | track list | 列出 ≥3 軌含 bcp47/role | ⬜ | |
-| S3 | 策略 A | track 物件自帶 URL | ⬜ | |
-| S4 | 策略 C+D | 換軌後 3s 內取得 URL | ⬜ | |
-| S5 | 切回後 URL 仍有效 | fetch 回 200 | ⬜ | |
-| S6 | 內容可解析 | cue 數 > 0、無 image 或已知 | ⬜ | |
-| S7 | 時鐘對齊 | \|median\| < 100ms | ⬜ | |
-| S8 | 全螢幕可見 | 標記在 fullscreen 下可見 | ⬜ | |
-| S9 | 換集偵測 | movieId 變更被記錄 | ⬜ | |
-| S10 | 音軌語言 | 取得 bcp47 | ⬜ | |
+| S1 | player API + movieId | 取得 session 與 movieId | ✅ | movieId=81071684；`list/setTrack/getTrack/time/audio` 全為 true |
+| S2 | track list | 列出 ≥3 軌含 bcp47/role | ✅ | 24 軌（zh-Hant, en/SDH, tr, zh-Hans, …） |
+| S3 | 策略 A | track 物件自帶 URL | ⬜ 不成立 | 24 軌 `profiles: []` → 必須走 C+D |
+| S4 | 策略 C+D | 換軌後 3s 內取得 URL | ✅ | 兩軌 **5–17ms** 就從物件圖讀到 URL（沒有真的觸發換軌） |
+| S5 | 切回後 URL 仍有效 | fetch 回 200 | ⬜ 待重測 | v0.2.0 頁面 fetch 被 CORS/CSP 擋（`TypeError: Failed to fetch`）；v0.3.0 改走 SW |
+| S6 | 內容可解析 | cue 數 > 0、無 image 或已知 | ⬜ 待重測 | 同 S5 |
+| S7 | 時鐘對齊 | \|median\| < 100ms | ✅ | median −43ms、spread 197ms（取樣抖動，可用 `video.currentTime`） |
+| S8 | 全螢幕可見 | 標記在 fullscreen 下可見 | ✅ | 真實 Netflix 全螢幕可見 |
+| S9 | 換集偵測 | movieId 變更被記錄 | ⬜ 未測 | v0.2.0 起自動記錄，需按「下一集」 |
+| S10 | 音軌語言 | 取得 bcp47 | ✅ | en, tr, es-ES, pl, de（無 ja 音軌，自動填入要處理這種情況） |
 
 **判讀規則**
 
@@ -76,5 +76,6 @@
 
 ## 6. 變更記錄
 
+- **v0.3.0**：修正「fetch 不到字幕檔」。`S4` 已經拿到 CDN URL，但頁面 `fetch` 回 `TypeError: Failed to fetch`（CORS / connect-src）。新增 isolated 世界的 `bridge.js` + service worker `background.js`：MAIN → bridge → SW 以 host permission 抓取，繞過 CORS；`host_permissions` 增加 `*.nflxvideo.net`、`*.nflxso.net`。實測 robot.txt 走同一條路徑回 200。
 - **v0.2.0**：修正「選單空白」。原因：`videoPlayer` 物件比 track list 與 `<video>` 早出現，v0.1.0 在 boot 時一次性掃描，掃到空清單就不再重試（你的報告裡 S2 是 fail，但 `tracks` 卻有 24 軌）。現在是 1.2 秒看門狗：軌道數變了才重建選單、影片出現才量時鐘、換集自動重掃；另加「重新掃描」按鈕。
 - v0.1.0：初版。

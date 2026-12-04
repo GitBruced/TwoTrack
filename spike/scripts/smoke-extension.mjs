@@ -30,6 +30,37 @@ try {
   } else {
     console.log('PASS  MAIN-world probe injected on netflix.com');
   }
+
+  // bridge (isolated content script) must answer a ping
+  const pong = await page.evaluate(() => new Promise((resolve) => {
+    const onMessage = (event) => {
+      if (event.data && event.data.__tt === 'pong') {
+        window.removeEventListener('message', onMessage);
+        resolve(true);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    window.postMessage({ __tt: 'ping' }, location.origin);
+    setTimeout(() => resolve(false), 2000);
+  }));
+  console.log(`${pong ? 'PASS' : 'FAIL'}  isolated bridge answers ping`);
+
+  // service worker fetch path (host permission, no CORS)
+  const workerFetch = await page.evaluate(() => new Promise((resolve) => {
+    const id = 'smoke-1';
+    const onMessage = (event) => {
+      if (event.data && event.data.__tt === 'fetch-result' && event.data.id === id) {
+        window.removeEventListener('message', onMessage);
+        resolve({ ok: event.data.ok, status: event.data.status, bytes: (event.data.text || '').length, error: event.data.error });
+      }
+    };
+    window.addEventListener('message', onMessage);
+    window.postMessage({ __tt: 'fetch', id, url: 'https://www.netflix.com/robots.txt' }, location.origin);
+    setTimeout(() => resolve({ ok: false, error: 'timeout' }), 8000);
+  }));
+  console.log('worker fetch:', JSON.stringify(workerFetch));
+  console.log(`${workerFetch.ok && workerFetch.status === 200 ? 'PASS' : 'FAIL'}  service-worker fetch round-trip`);
+  if (!pong || !workerFetch.ok) process.exitCode = 1;
 } catch (err) {
   console.log('ERROR', String(err));
   process.exitCode = 2;

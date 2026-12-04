@@ -8,11 +8,12 @@
  * dropdowns from an empty list and never retried).
  */
 import { clockDelta, describeMissingUrl, embeddedUrl, normalizeTracks } from './probe-core.js';
+import { fetchSubtitleText, hasBridge } from './net.js';
 import { parseSubtitle } from './parse.js';
 import { resolveTrackUrl } from './resolve.js';
 import type { ClockSample, Cue, TrackMeta } from './types.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const PANEL_ID = 'twotrack-m0-panel';
 
 // injection marker: lets the smoke test (and you, in DevTools) confirm the
@@ -41,6 +42,8 @@ interface FetchLog {
   cues: number;
   imageCues: number;
   firstLines: string[];
+  via?: string;
+  contentType?: string;
   error?: string;
 }
 
@@ -282,20 +285,30 @@ async function harvestAndFetch(): Promise<void> {
     };
     if (resolved) {
       log.url = resolved.url;
-      try {
-        const r = await fetch(resolved.url, { credentials: 'include' });
-        const text = await r.text();
-        const cues: Cue[] = parseSubtitle(resolved.profile, text);
+      const fetched = await fetchSubtitleText(resolved.url);
+      if (fetched.ok && fetched.text) {
+        const cues: Cue[] = parseSubtitle(resolved.profile, fetched.text);
         fetches.push({
           trackId,
-          status: r.status,
-          bytes: text.length,
+          status: fetched.status,
+          bytes: fetched.text.length,
           cues: cues.length,
           imageCues: cues.filter((c) => c.image).length,
           firstLines: cues.slice(0, 3).map((c) => `${c.start.toFixed(2)}-${c.end.toFixed(2)} ${c.text.replace(/\n/g, ' / ') || '[image]'}`),
+          via: fetched.via,
+          contentType: fetched.contentType ?? '',
         });
-      } catch (err) {
-        fetches.push({ trackId, status: null, bytes: 0, cues: 0, imageCues: 0, firstLines: [], error: String(err) });
+      } else {
+        fetches.push({
+          trackId,
+          status: fetched.status,
+          bytes: 0,
+          cues: 0,
+          imageCues: 0,
+          firstLines: [],
+          via: fetched.via,
+          error: fetched.error ?? `HTTP ${fetched.status ?? '?'}`,
+        });
       }
     } else {
       log.error = describeMissingUrl(meta);
@@ -314,7 +327,14 @@ async function harvestAndFetch(): Promise<void> {
   );
 
   const fetched = fetches.filter((f) => f.status === 200);
-  setCheck('S5', 'fetch url after switching back', fetched.length > 0 ? 'pass' : 'fail', fetches.map((f) => `${f.trackId}:${f.status ?? 'ERR'} ${f.bytes}B`).join(' | ') || '沒有可 fetch 的 URL');
+  setCheck(
+    'S5',
+    'fetch url after switching back',
+    fetched.length > 0 ? 'pass' : 'fail',
+    fetches.length
+      ? fetches.map((f) => `${f.trackId}:${f.status ?? 'ERR'} ${f.bytes}B via=${f.via ?? '-'}${f.error ? ` (${f.error})` : ''}`).join(' | ')
+      : '沒有可 fetch 的 URL',
+  );
 
   const withCues = fetches.filter((f) => f.cues > 0);
   setCheck(
@@ -599,6 +619,7 @@ async function boot(): Promise<void> {
   if (!location.pathname.startsWith('/watch/')) return;
   booting = true;
   buildPanel();
+  void hasBridge(); // pre-warm the isolated bridge so the first harvest is instant
   setCheck('S0', 'page', 'pass', location.href);
   setCheck('S2', 'track list', 'todo', '等待播放器與 track list…');
   setCheck('S7', 'player clock vs video.currentTime', 'todo', '等待 <video> 元素…');
