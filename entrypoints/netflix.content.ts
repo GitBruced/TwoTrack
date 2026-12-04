@@ -179,6 +179,7 @@ export default defineContentScript({
   matches: ['https://www.netflix.com/*'],
   runAt: 'document_start',
   async main() {
+    document.documentElement.dataset['tt'] = '0.1.0'; // diagnostics: isolated script alive
     const stored = await browser.storage.sync.get('settings');
     settings = normalizeSettings(stored['settings']);
     if (!settings.enabled) return;

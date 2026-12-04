@@ -120,6 +120,7 @@ export default defineContentScript({
   world: 'MAIN',
   main() {
     (window as any).__twotrackMain = { version: '0.1.0' };
+    document.documentElement.dataset['ttMain'] = '0.1.0'; // diagnostics: MAIN script alive
     window.addEventListener('message', (event: MessageEvent) => {
       if (event.source !== window && event.source !== null) return;
       const request = event.data as MainRequest | null;
