@@ -53,6 +53,11 @@ if (mainBundle && existsSync(mainBundle)) {
 
 ok('no Firefox-only manifest keys', !manifest.browser_specific_settings);
 
+const icons = manifest.icons ?? {};
+ok('manifest icons present and built',
+  ['16', '32', '48', '128'].every((size) => Boolean(icons[size]) && existsSync(join(out, icons[size]))),
+  JSON.stringify(icons));
+
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed`);
   process.exit(1);
