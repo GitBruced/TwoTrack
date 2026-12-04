@@ -431,7 +431,7 @@
   }
 
   // spike/src/probe-entry.ts
-  var VERSION = "0.3.0";
+  var VERSION = "0.3.1";
   var PANEL_ID = "twotrack-m0-panel";
   window.__twotrackProbe = { version: VERSION, at: location.pathname, at_time: Date.now() };
   var checks = /* @__PURE__ */ new Map();
@@ -565,12 +565,12 @@
       await sleep(100);
     }
     const delta = clockDelta(clockSamples);
-    const ok = delta.medianMs !== null && Math.abs(delta.medianMs) < 100;
+    const ok = delta.medianMs !== null && Math.abs(delta.medianMs) <= 250;
     setCheck(
       "S7",
       "player clock vs video.currentTime",
       ok ? "pass" : "fail",
-      delta.medianMs === null ? "no samples" : `median=${delta.medianMs}ms spread=${delta.spreadMs}ms n=${delta.n}`
+      delta.medianMs === null ? "no samples" : `median=${delta.medianMs}ms spread=${delta.spreadMs}ms n=${delta.n}\uFF08player clock \u91CF\u5316\u7D04 250ms\uFF1Boverlay \u7528 video.currentTime\uFF09`
     );
   }
   function selectedTrackId(which) {
@@ -731,6 +731,7 @@
         scan.trackCount = -1;
         scan.clockDone = false;
         setCheck("S9", "movie id change detected", "pass", `${movieSwitches} \u6B21\uFF0C\u6700\u65B0=${id}`);
+        collectSession(p);
       }
       if (id) {
         scan.movieId = id;

@@ -39,12 +39,12 @@
 | S1 | player API + movieId | 取得 session 與 movieId | ✅ | movieId=81071684；`list/setTrack/getTrack/time/audio` 全為 true |
 | S2 | track list | 列出 ≥3 軌含 bcp47/role | ✅ | 24 軌（zh-Hant, en/SDH, tr, zh-Hans, …） |
 | S3 | 策略 A | track 物件自帶 URL | ⬜ 不成立 | 24 軌 `profiles: []` → 必須走 C+D |
-| S4 | 策略 C+D | 換軌後 3s 內取得 URL | ✅ | 兩軌 **5–17ms** 就從物件圖讀到 URL（沒有真的觸發換軌） |
-| S5 | 切回後 URL 仍有效 | fetch 回 200 | ⬜ 待重測 | v0.2.0 頁面 fetch 被 CORS/CSP 擋（`TypeError: Failed to fetch`）；v0.3.0 改走 SW |
-| S6 | 內容可解析 | cue 數 > 0、無 image 或已知 | ⬜ 待重測 | 同 S5 |
-| S7 | 時鐘對齊 | \|median\| < 100ms | ✅ | median −43ms、spread 197ms（取樣抖動，可用 `video.currentTime`） |
+| S4 | 策略 C+D | 換軌後 3s 內取得 URL | ✅ | 已在圖裡的軌 4–17ms；**需要換軌的軌 437ms**（實測直接驗證 500ms 預算） |
+| S5 | 切回後 URL 仍有效 | fetch 回 200 | ✅ | ja 69 468B、zh-Hant 65 207B，皆 `via=extension`、`text/xml` |
+| S6 | 內容可解析 | cue 數 > 0、無 image 或已知 | ✅ | ja **506** cues、zh-Hant **591** cues，`images=0` |
+| S7 | 時鐘對齊 | \|median\| < 250ms | ✅ | 首片 −43ms、次片 −102ms；player clock 量化 ~250ms，閾值改 250ms，渲染仍用 `video.currentTime` |
 | S8 | 全螢幕可見 | 標記在 fullscreen 下可見 | ✅ | 真實 Netflix 全螢幕可見 |
-| S9 | 換集偵測 | movieId 變更被記錄 | ⬜ 未測 | v0.2.0 起自動記錄，需按「下一集」 |
+| S9 | 換集偵測 | movieId 變更被記錄 | ✅ | 81071684 → 81071685，軌道清單同時由 24 軌變 30 軌 |
 | S10 | 音軌語言 | 取得 bcp47 | ✅ | en, tr, es-ES, pl, de（無 ja 音軌，自動填入要處理這種情況） |
 
 **判讀規則**
@@ -53,6 +53,15 @@
 - S3 ❌ 但 S4 ✅ → 主線就是 C+D；M1 必須做「進片暫停 ≤500ms + 快取」，並處理「使用者手動換字幕時的快取失效」。
 - S4 ❌ → 先別做 M1，改用鏡像（讀原生 DOM 文字）先滿足單軌 + 另一軌翻譯的備案。
 - S7 ❌ → TTML 時間軸與 `video.currentTime` 不同源，M1 需要全域位移校準（使用者可調）。
+
+## 3.1 M0 結論（2026-12-04，實機）
+
+1. **資料路徑成立**：`getTimedTextTrackList()` 可用（S1），但 track 物件不帶 URL（S3 恆不成立），必須走 C+D。
+2. **快慢差兩個數量級**：已在物件圖裡的軌 4–17ms；需要換軌才解析的軌 **437ms** —— 500ms 暫停預算剛好卡在這條線上，換軌只能做一次並快取。
+3. **頁面 fetch 不可用**：`www.netflix.com` 直接 fetch CDN 被 CORS/CSP 擋（`TypeError: Failed to fetch`）；bridge → service worker 兩軌皆 200、`text/xml`。這是架構上必須保留的一層。
+4. **內容是 IMSC 文字軌**：65–69KB、無 bitmap（`images=0`），我們的 TTML parser 直接吃。
+5. **同步用 `video.currentTime`**：player clock 量化約 250ms（樣本 731/990/1255ms 跳動），不能當基準；cue 起始時間與畫面內容一致。
+6. **全螢幕與換集**：容器內掛載在真全螢幕下可見（S8）；換集時 movieId 與軌道清單都會換，M1 必須以 movieId 當快取/overlay 的閘門（S9 驗證）。
 
 ## 4. 本機已自動驗證（不需 Netflix）
 

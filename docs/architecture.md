@@ -25,6 +25,8 @@ Netflix 2026 年中起把字幕 manifest 改走 MSL 加密（WASM 解密），�
 
 `spike/src/resolve.ts` 依 A → C → D 順序嘗試，逾時回 `null`，並在 `finally` 還原原軌。
 
+**M0 實測（2026-12，Edge 156）**：A 恆不成立（track 物件無 downloadables）；C 對已解析軌 4–17ms；D 需 **437ms** 且會短暫改動原生字幕。頁面 fetch CDN 會 `TypeError: Failed to fetch`，因此抓檔一律走 isolated bridge → service worker（`host_permissions`: `*.nflxvideo.net`, `*.nflxso.net`）。
+
 **格式優先序**：`webvtt-lssdh-ios8` > `dfxp-ls-sdh` > `imsc1.1` > `simplesdh`（VTT 最好解析）。
 
 ## 3. 渲染與同步

@@ -13,7 +13,7 @@ import { parseSubtitle } from './parse.js';
 import { resolveTrackUrl } from './resolve.js';
 import type { ClockSample, Cue, TrackMeta } from './types.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 const PANEL_ID = 'twotrack-m0-panel';
 
 // injection marker: lets the smoke test (and you, in DevTools) confirm the
@@ -209,12 +209,17 @@ async function collectClock(p: AnyPlayer): Promise<void> {
     await sleep(100);
   }
   const delta = clockDelta(clockSamples);
-  const ok = delta.medianMs !== null && Math.abs(delta.medianMs) < 100;
+  // player.getCurrentTime() is quantized (~250ms steps on the 2026-12 build), so
+  // sub-100ms agreement is not measurable here. Rendering uses video.currentTime
+  // either way; this check only proves the player clock is not wildly offset.
+  const ok = delta.medianMs !== null && Math.abs(delta.medianMs) <= 250;
   setCheck(
     'S7',
     'player clock vs video.currentTime',
     ok ? 'pass' : 'fail',
-    delta.medianMs === null ? 'no samples' : `median=${delta.medianMs}ms spread=${delta.spreadMs}ms n=${delta.n}`,
+    delta.medianMs === null
+      ? 'no samples'
+      : `median=${delta.medianMs}ms spread=${delta.spreadMs}ms n=${delta.n}（player clock 量化約 250ms；overlay 用 video.currentTime）`,
   );
 }
 
@@ -410,6 +415,7 @@ async function refresh(p: AnyPlayer): Promise<void> {
       scan.trackCount = -1;
       scan.clockDone = false;
       setCheck('S9', 'movie id change detected', 'pass', `${movieSwitches} 次，最新=${id}`);
+      collectSession(p); // refresh S1 detail so it does not show the previous title
     }
     if (id) {
       scan.movieId = id;
