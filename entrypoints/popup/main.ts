@@ -3,11 +3,18 @@ import { DEFAULT_SETTINGS, normalizeSettings } from '../../src/lib/settings';
 import type { Settings } from '../../src/lib/settings';
 import type { TrackMeta } from '../../src/lib/types';
 
+interface SlotInfo {
+  trackId: string | null;
+  label: string;
+  status: string;
+  cues: number;
+}
+
 interface UiState {
   movieId: string | null;
   tracks: TrackMeta[];
   settings: Settings;
-  status: { top: string; bottom: string } | null;
+  status: { top: SlotInfo; bottom: SlotInfo } | null;
 }
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -39,11 +46,30 @@ function label(track: TrackMeta): string {
   return `${track.bcp47} · ${track.label}${role}`;
 }
 
+function describeStatus(info: SlotInfo): string {
+  const status = info.status;
+  if (status === 'ready') return `已載入 ${info.cues} 句`;
+  if (status === 'cache') return `快取 ${info.cues} 句`;
+  if (status === 'loading') return '載入中…';
+  if (status === 'idle') return '待命';
+  if (status === 'unset') return '未選擇';
+  if (status === 'image') return '圖形字幕（暫不支援）';
+  if (status === 'no-url') return '取不到字幕網址';
+  if (status === 'empty') return '字幕檔沒有內容';
+  if (status.startsWith('fetch:')) return `下載失敗 ${status.slice(6)}`;
+  return status;
+}
+
+function statusLine(prefix: string, info: SlotInfo): string {
+  const name = info.label || info.trackId || '—';
+  return `${prefix} ${name} · ${describeStatus(info)}`;
+}
+
 function fillSelect(select: HTMLSelectElement, value: string | null): void {
   select.innerHTML = '';
   const none = document.createElement('option');
   none.value = '';
-  none.textContent = '（無）';
+  none.textContent = '（自動）';
   select.appendChild(none);
   for (const track of tracks) {
     const option = document.createElement('option');
@@ -71,7 +97,7 @@ function render(): void {
   fillSelect(el.bottom, settings.bottomTrackId);
 
   el.hint.textContent = tracks.length
-    ? `此片有 ${tracks.length} 軌字幕；留空＝自動（音軌語言／介面語言）。`
+    ? `此片有 ${tracks.length} 軌字幕；選「自動」＝音軌語言／介面語言。`
     : '在 Netflix 播放頁開啟後，這裡會列出可選字幕。';
 }
 
@@ -136,9 +162,13 @@ async function init(): Promise<void> {
   if (state) {
     settings = normalizeSettings(state.settings);
     tracks = state.tracks;
-    el.status.textContent = state.movieId
-      ? `movie ${state.movieId}${state.status ? ` · ${state.status.top} / ${state.status.bottom}` : ''}`
-      : '尚未在播放頁載入';
+    if (state.status) {
+      el.status.textContent = `${statusLine('上：', state.status.top)}\n${statusLine('下：', state.status.bottom)}`;
+    } else if (state.movieId) {
+      el.status.textContent = `movie ${state.movieId} · 準備中`;
+    } else {
+      el.status.textContent = '尚未在播放頁載入';
+    }
   } else {
     const stored = await browser.storage.sync.get('settings');
     settings = normalizeSettings(stored['settings']);

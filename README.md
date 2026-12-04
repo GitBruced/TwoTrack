@@ -53,9 +53,9 @@ docs/                   # 架構決策
 - **渲染**：overlay 掛在播放器容器內（全螢幕可見），Shadow DOM 隔離樣式；時間源為 `video.currentTime`。
 - **換集**：以 `movieId` 為閘門，變更即重建 session；字幕快取 key = `movieId + trackId`。
 
-## 已知限制（M2 待辦）
+## 已知限制
 
-- 圖形字幕（`smpte:image`）不渲染。
-- `StartupOrchestrator` 目前是「上排先、下排後」，尚未做「未解析時暫停 ≤500ms」的保險。
-- 快取只存 storage.local（上限 60 筆），沒有 LRU 以外的淘汰策略。
-- 尚未做上架用的隱私政策與 listing。
+- 圖形字幕（`smpte:image`）**不渲染**，但會偵測並在字幕區下方顯示「此軌為圖形字幕，暫不支援」。
+- 尚未做「未解析時暫停 ≤500ms」的保險；目前是上排先顯示、下排補上（下方會顯示「字幕同步中…」）。
+- 快取：storage.local、位元組 LRU（6 MB / 200 筆），不是無限。
+- 快捷鍵、全域字幕位移、上架文件（隱私政策／listing）尚未做。

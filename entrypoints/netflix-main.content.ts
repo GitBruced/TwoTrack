@@ -43,6 +43,13 @@ function rawTracks(p: AnyPlayer | null): Record<string, unknown>[] {
 
 function audioBcp47(p: AnyPlayer | null): string | null {
   try {
+    const active = p?.getAudioTrack?.();
+    const activeTag = String(active?.bcp47 ?? active?.language ?? '');
+    if (activeTag) return activeTag;
+  } catch {
+    /* fall through to the list */
+  }
+  try {
     const list = p?.getAudioTrackList?.() ?? [];
     const first = Array.isArray(list) ? list[0] : null;
     const tag = String(first?.bcp47 ?? first?.language ?? '');

@@ -85,3 +85,11 @@ IDLE ──movieId 變更──▶ SESSION_UP ──機會式抓取（播前空�
 - 啟動順序：上排先載入並開始渲染，下排接著載入（單軌先行）。
 - 快取：`storage.local`，key `cues:v1:<movieId>:<trackId>`，索引上限 60 筆。
 - 原生字幕：overlay 有內容時注入 `[class*="player-timedtext"]{display:none!important}`，失敗即還原。
+
+### M2 追加
+
+- **狀態機**：每個 slot 有 `idle | loading | ready | cache | unset | image | no-url | empty | fetch:<code>`；`noticeFor()`（`src/lib/notice.ts`）把兩個 slot 的狀態壓成一行提示（圖形字幕 > 失敗 > 載入中 > 無）。
+- **圖形字幕**：`cueStats()` / `isImageTrack()`（門檻 50%）→ 不建立 `CueIndex`，只顯示提示，避免空白行。
+- **音軌**：`getAudioTrack()` 優先，取不到才退回 `getAudioTrackList()[0]`。
+- **快取**：`planCache()` 純函式決定淘汰（預設 6 MB / 200 筆），`storage.local` 寫入失敗時整批清空後重試一次。
+- **渲染**：video 元素與 hide-native `<style>` 都只建立/查詢一次；cue 文字以 `start:count` 為 key 快取，不每幀 `joinCues`。

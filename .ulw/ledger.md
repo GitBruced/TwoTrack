@@ -21,3 +21,15 @@
 | manifest | `node scripts/check-extension.mjs` | 15 PASS（MAIN+isolated content、SW、popup、CDN 權限） |
 | harness e2e | `node dev/e2e.mjs` | 13/13 PASS，`artifacts/m1-harness.png` |
 | 實機 smoke | `node scripts/smoke-extension.mjs` | MAIN 注入 PASS、RPC 回 state、SW 註冊、popup 渲染 PASS |
+
+
+## M2（韌性 / 可診斷 / 儲存）
+
+| step | command | result |
+|---|---|---|
+| typecheck | `npx tsc --noEmit` | exit 0 |
+| tests | `npx vitest run` | 15 files / 87 tests passed（+summary / cache-plan / notice / overlay） |
+| build | `npx wxt build` | 產出正常 |
+| manifest | `node scripts/check-extension.mjs` | 15 PASS |
+| harness e2e | `node dev/e2e.mjs` | 15/15（含字級縮放、透明底） |
+| 實機 | 待使用者按「下一集」 | ⬜ |

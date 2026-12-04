@@ -1,6 +1,8 @@
 export interface OverlayHandle {
   readonly root: HTMLElement;
   update(top: string, bottom: string): void;
+  /** transient status line ("字幕同步中…"), empty string hides it */
+  notice(text: string): void;
   destroy(): void;
 }
 
@@ -43,13 +45,20 @@ export function createOverlay(container: HTMLElement): OverlayHandle {
       .row.bottom { font-size:calc(var(--tt-px, 720) * 1px * .026 * var(--tt-scale, 1)); opacity:.95; }
       .row.img { padding:0; background:transparent; }
       .row.img img { max-width:100%; display:block; }
+      .notice {
+        font-size:calc(var(--tt-px, 720) * 1px * .018 * var(--tt-scale, 1));
+        color:#fff; opacity:.62; text-shadow:0 0 2px #000;
+        letter-spacing:.02em; text-align:center;
+      }
+      .notice:empty { display:none; }
     </style>
     <div class="wrap">
       <div class="row top" data-slot="top"></div>
       <div class="row bottom" data-slot="bottom"></div>
+      <div class="notice" data-slot="notice"></div>
     </div>`;
 
-  const slot = (name: 'top' | 'bottom'): HTMLElement => {
+  const slot = (name: 'top' | 'bottom' | 'notice'): HTMLElement => {
     const el = shadow.querySelector<HTMLElement>(`[data-slot="${name}"]`);
     if (!el) throw new Error(`overlay slot ${name} missing`);
     return el;
@@ -57,6 +66,7 @@ export function createOverlay(container: HTMLElement): OverlayHandle {
 
   const topEl = slot('top');
   const bottomEl = slot('bottom');
+  const noticeEl = slot('notice');
 
   const setText = (el: HTMLElement, value: string): void => {
     if (el.textContent === value) return;
@@ -71,6 +81,9 @@ export function createOverlay(container: HTMLElement): OverlayHandle {
       host.style.setProperty('--tt-px', String(Math.max(180, container.clientHeight || 720)));
       setText(topEl, top);
       setText(bottomEl, bottom);
+    },
+    notice(text: string): void {
+      setText(noticeEl, text);
     },
     destroy(): void {
       host.remove();
