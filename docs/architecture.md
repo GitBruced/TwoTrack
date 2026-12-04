@@ -1,0 +1,70 @@
+# TwoTrack 架構決策記錄
+
+> 本文件只記「已拍板」的決策與理由；未定案項目列在最後。實作細節以 `spike/` 的程式為準。
+
+## 1. 產品範圍
+
+| 項目 | 決策 |
+|---|---|
+| 平台 | Netflix 網頁版（Chrome / Edge，MV3，`minimum_chrome_version: 111`） |
+| 核心功能 | 同時顯示兩軌字幕，**兩格都由使用者指定**（預設帶入：音軌語言 + 介面語言） |
+| 渲染 | **雙軌自繪**（原生字幕 CSS 隱藏但保留），不用「原生 + 疊加」 |
+| 分發 | 以 Chrome Web Store 上架為目標；Edge Add-ons 同一份產物 |
+| 換集處理 | 進片自動暫停，**硬上限 500ms**；機會式抓取優先，抓不到才啟用暫停 |
+
+## 2. 資料層：三段式 URL 解析
+
+Netflix 2026 年中起把字幕 manifest 改走 MSL 加密（WASM 解密），早期「攔 `JSON.parse` 拿 `timedtexttracks`」的做法已不可靠。因此解析是一條策略鏈，不是單一 hook：
+
+| 策略 | 作法 | 成本 | 現況 |
+|---|---|---|---|
+| A | `getTimedTextTrackList()` 回傳物件自帶 `ttDownloadables` / `downloadables` | 0 | 舊 build 有 |
+| B | MAIN world 包 `JSON.parse` / `fetch` / `XHR`（best-effort 診斷用） | 低 | 多半失效 |
+| C | 走訪播放器物件圖找 `[{trackId, urls:[{url}], profile}]` | 中 | 目前有效 |
+| D | `setTimedTextTrack(track)` 觸發解析 → 輪詢 C → 切回原軌 | 中 | 下載器實證可用 |
+
+`spike/src/resolve.ts` 依 A → C → D 順序嘗試，逾時回 `null`，並在 `finally` 還原原軌。
+
+**格式優先序**：`webvtt-lssdh-ios8` > `dfxp-ls-sdh` > `imsc1.1` > `simplesdh`（VTT 最好解析）。
+
+## 3. 渲染與同步
+
+| 決策 | 選擇 | 理由 |
+|---|---|---|
+| 掛載點 | 播放器容器內（`[data-uia="video-canvas"]` → `.watch-video--player-view` → `video.parentElement`） | 只有 fullscreen element 的子樹會被繪製 |
+| 樣式隔離 | Shadow DOM | Netflix 全域 CSS 進不來，我們的樣式也不會漏出去 |
+| 原生字幕 | `display:none !important`（不設 Off） | 可逆；設 Off 可能讓已解析 URL 失效、解除安裝後改到使用者狀態 |
+| 時間源 | `video.currentTime`（rAF 取樣） | TTML/VTT 時間在 media timeline；player clock 只用來對照診斷 |
+| 查找 | `CueIndex`：start 排序 + prefix-max end + 二分搜尋 | 長 cue 不會被後面的短 cue 蓋掉；O(log n + k) |
+| 更新 | 只在 cue 文字變化時寫 DOM | 避免每幀 layout thrash |
+
+字級：主軌 ≈ 播放器高 3.2%、副軌 2.6%，`max-width:82%`，`pointer-events:none`，預設 `bottom:8%`。
+
+## 4. 啟動流程
+
+```
+IDLE ──movieId 變更──▶ SESSION_UP ──機會式抓取（播前空窗）──▶ LIVE
+                          │ 抓不到且快取 miss
+                          ▼
+                    HARVESTING（暫停，硬上限 500ms）
+                          │ 時間到
+                          ▼
+                    RESUME ──播放中完成 fetch/parse──▶ 補上 overlay
+```
+
+規則：使用者自己在窗口內按暫停就不自動續播；autoplay 被擋時不暫停；以 `(movieId, 兩軌 trackId)` 為 key 只做一次。
+
+## 5. 模組界線
+
+| 模組 | 職責 | 禁止 |
+|---|---|---|
+| MAIN world script | 碰 `window.netflix`，回傳純資料 | 不畫 UI、不碰 DOM |
+| content script（isolated） | overlay、同步、設定、快捷鍵 | 不直接摸 `window.netflix` |
+| background SW | 抓字幕檔（CORS 備援）、IndexedDB 快取、匯出 | 不持有播放狀態 |
+| `lib/` | 純函式 parser / cue index / resolver | 不依賴擴充 API |
+
+## 6. 未定案（M1 前要決定）
+
+1. 機會式抓取的觸發點：`canplay` 前後 vs. 第一次 `play` 事件。
+2. 「字幕同步中…」提示的 UI 形態（overlay 內文字 vs. 角落 toast）。
+3. 遠端設定（降級開關）要不要做——上架審查會問，但可先用「版本診斷 + 明確錯誤訊息」取代。
