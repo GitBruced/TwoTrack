@@ -20,12 +20,17 @@ const MIME = {
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-    let file = normalize(join(root, decodeURIComponent(url.pathname)));
-    if (!file.startsWith(root + sep) && file !== root) {
+    const pathname = decodeURIComponent(url.pathname);
+    // /extension/* is served from the built extension so the probe can be
+    // loaded by a plain page (regression test for the boot race).
+    const base = pathname.startsWith('/extension/') ? normalize(join(root, '..', 'extension')) : root;
+    const rel = pathname.startsWith('/extension/') ? pathname.slice('/extension'.length) : pathname;
+    let file = normalize(join(base, rel));
+    if (!file.startsWith(base + sep) && file !== base) {
       res.writeHead(403).end('forbidden');
       return;
     }
-    if (file === root || file.endsWith(sep)) file = join(file, 'index.html');
+    if (file === base || file.endsWith(sep)) file = join(file, 'index.html');
     const body = await readFile(file);
     res.writeHead(200, {
       'content-type': MIME[extname(file)] ?? 'application/octet-stream',
@@ -114,6 +119,39 @@ try {
   await page.screenshot({ path: shot });
 
   check('no uncaught page errors', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '));
+
+  // --- regression: the v0.1.0 boot race (player first, tracks 2.5s later) ---
+  const probeErrors = [];
+  const probePage = await browser.newPage({ viewport: { width: 900, height: 780 } });
+  probePage.on('pageerror', (e) => probeErrors.push(String(e)));
+  await probePage.goto(`http://127.0.0.1:${port}/watch/probe-race.html`, { waitUntil: 'load' });
+  await probePage.waitForFunction(
+    () => document.querySelectorAll('#tt-top-track option').length >= 2,
+    null,
+    { timeout: 20_000 },
+  );
+
+  const optionCount = await probePage.$$eval('#tt-top-track option', (els) => els.length);
+  check('probe: dropdowns populate when tracks arrive late', optionCount >= 2, `options=${optionCount}`);
+
+  const panelBefore = await probePage.$eval('#tt-checks', (el) => el.textContent ?? '');
+  check('probe: S2 flips to pass by itself', /✅\s*S2/.test(panelBefore), panelBefore.replace(/\s+/g, ' ').slice(0, 100));
+
+  await probePage.click('#twotrack-m0-panel [data-act="harvest"]');
+  await probePage.waitForFunction(() => {
+    const text = document.querySelector('#tt-checks')?.textContent ?? '';
+    return /✅\s*S6/.test(text) || /❌\s*S6/.test(text);
+  }, null, { timeout: 20_000 });
+
+  const panelAfter = await probePage.$eval('#tt-checks', (el) => el.textContent ?? '');
+  check('probe: S4 resolves url', /✅\s*S4/.test(panelAfter), '');
+  check('probe: S5 fetch ok', /✅\s*S5/.test(panelAfter), '');
+  check('probe: S6 parses cues', /✅\s*S6/.test(panelAfter), '');
+
+  const probeShot = join(outDir, 'probe-race.png');
+  await probePage.screenshot({ path: probeShot });
+  check('probe: no page errors', probeErrors.length === 0, probeErrors[0] ?? '');
+  console.log(`screenshot: ${probeShot}`);
 
   const failed = results.filter((r) => !r.ok);
   for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  — ${r.detail}` : ''}`);

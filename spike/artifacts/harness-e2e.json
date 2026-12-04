@@ -64,8 +64,38 @@
       "name": "no uncaught page errors",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "probe: dropdowns populate when tracks arrive late",
+      "ok": true,
+      "detail": "options=2"
+    },
+    {
+      "name": "probe: S2 flips to pass by itself",
+      "ok": true,
+      "detail": "✅ S0 pagehttp://127.0.0.1:49721/watch/probe-race.html✅ S2 track list2 tracks — ja/subtitles, en/subt"
+    },
+    {
+      "name": "probe: S4 resolves url",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "probe: S5 fetch ok",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "probe: S6 parses cues",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "probe: no page errors",
+      "ok": true,
+      "detail": ""
     }
   ],
   "consoleErrors": [],
-  "at": "2026-12-04T11:02:20.352Z"
+  "at": "2026-12-04T12:35:03.361Z"
 }

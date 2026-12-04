@@ -341,7 +341,7 @@
   }
 
   // spike/src/probe-entry.ts
-  var VERSION = "0.1.0";
+  var VERSION = "0.2.0";
   var PANEL_ID = "twotrack-m0-panel";
   window.__twotrackProbe = { version: VERSION, at: location.pathname, at_time: Date.now() };
   var checks = /* @__PURE__ */ new Map();
@@ -355,6 +355,9 @@
   var movieSwitches = 0;
   var booted = false;
   var booting = false;
+  var refreshing = false;
+  var refreshTimer = 0;
+  var scan = { trackCount: -1, clockDone: false, clockRunning: false, movieId: "" };
   function nf() {
     return window.netflix;
   }
@@ -399,22 +402,29 @@
     checks.set(id, { id, label, status, detail });
     renderPanel();
   }
-  function collectSession(p) {
-    let id = "";
+  function safeMovieId(p) {
     try {
-      id = String(p.getMovieId?.() ?? "");
+      return String(p?.getMovieId?.() ?? "");
     } catch {
-      id = "";
+      return "";
     }
+  }
+  function collectSession(p) {
+    const id = safeMovieId(p);
     movieId = id;
-    const version = (() => {
-      try {
-        return String(p.getVersion?.() ?? nf()?.appContext?.state?.playerApp?.getAPI?.()?.videoPlayer?.getVersion?.() ?? "n/a");
-      } catch {
-        return "n/a";
-      }
-    })();
-    setCheck("S1", "player API + movieId", id ? "pass" : "fail", id ? `movieId=${id} version=${version}` : "player found but getMovieId() empty");
+    const api = {
+      list: typeof p.getTimedTextTrackList === "function",
+      setTrack: typeof p.setTimedTextTrack === "function",
+      getTrack: typeof p.getTimedTextTrack === "function",
+      time: typeof p.getCurrentTime === "function",
+      audio: typeof p.getAudioTrackList === "function"
+    };
+    setCheck(
+      "S1",
+      "player API + movieId",
+      id ? "pass" : "fail",
+      id ? `movieId=${id} api=${JSON.stringify(api)}` : `player found but getMovieId() empty api=${JSON.stringify(api)}`
+    );
   }
   function collectTracks(p) {
     let raw = [];
@@ -431,14 +441,14 @@
     setCheck(
       "S2",
       "track list",
-      tracks.length > 0 ? "pass" : "fail",
-      tracks.length ? `${tracks.length} tracks \u2014 ` + tracks.slice(0, 8).map((t) => `${t.bcp47}/${t.role}`).join(", ") : "getTimedTextTrackList() empty"
+      tracks.length > 0 ? "pass" : "todo",
+      tracks.length ? `${tracks.length} tracks \u2014 ` + tracks.slice(0, 8).map((t) => `${t.bcp47}/${t.role}`).join(", ") : "\u7B49\u5F85 track list \u8F09\u5165\u2026"
     );
     setCheck(
       "S3",
       "strategy A: url on track object",
       withEmbedded.length > 0 ? "pass" : "skip",
-      withEmbedded.length ? `${withEmbedded.length}/${tracks.length} tracks carry a url (${withEmbedded[0]?.profiles.join(",")})` : "no downloadables on track objects \u2192 strategy C+D needed"
+      withEmbedded.length ? `${withEmbedded.length}/${tracks.length} tracks carry a url (${withEmbedded[0]?.profiles.join(",")})` : tracks.length ? "no downloadables on track objects \u2192 strategy C+D needed" : "\u7B49\u5F85 track list\u2026"
     );
     let audio = [];
     try {
@@ -452,10 +462,7 @@
   }
   async function collectClock(p) {
     const v = videoEl();
-    if (!v) {
-      setCheck("S7", "player clock vs video.currentTime", "skip", "no <video> element");
-      return;
-    }
+    if (!v) return;
     clockSamples.length = 0;
     for (let i = 0; i < 5; i++) {
       let playerMs = Number.NaN;
@@ -481,6 +488,8 @@
     return el?.value ?? "";
   }
   async function harvestAndFetch() {
+    harvests.length = 0;
+    fetches.length = 0;
     const p = currentPlayer();
     if (!p) {
       notes.push("harvest: no player");
@@ -555,9 +564,14 @@
       harvests.push(log);
     }
     const okHarvest = harvests.some((h) => h.url);
-    setCheck("S4", "resolve url (C+D switch)", okHarvest ? "pass" : "fail", harvests.map((h) => `${h.trackId}:${h.via ?? "none"} ${h.elapsedMs ?? "-"}ms`).join(" | "));
+    setCheck(
+      "S4",
+      "resolve url (C+D switch)",
+      okHarvest ? "pass" : "fail",
+      harvests.length ? harvests.map((h) => `${h.trackId}:${h.via ?? "none"} ${h.elapsedMs ?? "-"}ms${h.error ? ` (${h.error})` : ""}`).join(" | ") : "\u672A\u9078\u64C7\u8ECC\u9053\uFF08\u9078\u55AE\u662F\u5426\u5DF2\u8F09\u5165\uFF1F\uFF09"
+    );
     const fetched = fetches.filter((f) => f.status === 200);
-    setCheck("S5", "fetch url after switching back", fetched.length > 0 ? "pass" : "fail", fetches.map((f) => `${f.trackId}:${f.status ?? "ERR"} ${f.bytes}B`).join(" | "));
+    setCheck("S5", "fetch url after switching back", fetched.length > 0 ? "pass" : "fail", fetches.map((f) => `${f.trackId}:${f.status ?? "ERR"} ${f.bytes}B`).join(" | ") || "\u6C92\u6709\u53EF fetch \u7684 URL");
     const withCues = fetches.filter((f) => f.cues > 0);
     setCheck(
       "S6",
@@ -566,6 +580,10 @@
       withCues.length ? withCues.map((f) => `${f.trackId}: ${f.cues} cues, images=${f.imageCues}, \u300C${f.firstLines[0] ?? ""}\u300D`).join(" | ") : "no cue parsed"
     );
     renderPanel();
+  }
+  function describeEl(el) {
+    const cls = typeof el.className === "string" && el.className.trim() ? `.${el.className.trim().split(/\s+/).slice(0, 2).join(".")}` : "";
+    return `<${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${cls}>`;
   }
   function toggleMarker() {
     if (marker) {
@@ -586,7 +604,7 @@
     marker.textContent = "TWOTRACK OVERLAY \u6A19\u8A18";
     marker.style.cssText = "position:absolute;left:50%;top:18%;transform:translateX(-50%);padding:6px 10px;background:rgba(0,0,0,.75);color:#80ff9f;font:600 16px/1.2 sans-serif;border:2px solid #80ff9f;border-radius:6px;pointer-events:none;z-index:2147483000;";
     container.appendChild(marker);
-    setCheck("S8", "overlay inside player container", "todo", `marker in <${container.tagName.toLowerCase()}> \u2014 \u8ACB\u6309\u5168\u87A2\u5E55\u5F8C\u56DE\u5831`);
+    setCheck("S8", "overlay inside player container", "todo", `marker in ${describeEl(container)} \u2014 \u8ACB\u6309\u5168\u87A2\u5E55\u5F8C\u56DE\u5831`);
     renderPanel();
   }
   function reportMarker(visible) {
@@ -597,23 +615,61 @@
       visible ? "fullscreen \u4E0B\u6A19\u8A18\u53EF\u898B" : "fullscreen \u4E0B\u6A19\u8A18\u4E0D\u53EF\u898B \u2192 \u9700\u6539\u639B\u8F09\u9EDE"
     );
   }
-  function watchMovieSwitch(p) {
-    window.setInterval(() => {
-      let id = "";
-      try {
-        id = String(p.getMovieId?.() ?? "");
-      } catch {
-        return;
-      }
-      if (id && movieId && id !== movieId) {
+  async function refresh(p) {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      const id = safeMovieId(p);
+      if (id && scan.movieId && id !== scan.movieId) {
         movieSwitches++;
-        notes.push(`movieId ${movieId} \u2192 ${id} at ${(/* @__PURE__ */ new Date()).toISOString()}`);
-        movieId = id;
-        setCheck("S9", "movie id change detected", "pass", `${movieSwitches} change(s), latest=${id} \u2192 overlay \u5FC5\u9808\u6E05\u7A7A\uFF08M1 \u9A57\u6536\u9805\uFF09`);
+        notes.push(`movieId ${scan.movieId} \u2192 ${id}\uFF08S9\uFF1AM1 \u5FC5\u9808\u5728\u6B64\u6E05\u7A7A overlay \u8207\u5FEB\u53D6\u9598\u9580\uFF09`);
+        scan.trackCount = -1;
+        scan.clockDone = false;
+        setCheck("S9", "movie id change detected", "pass", `${movieSwitches} \u6B21\uFF0C\u6700\u65B0=${id}`);
       }
-    }, 1e3);
+      if (id) {
+        scan.movieId = id;
+        movieId = id;
+      }
+      let raw = [];
+      try {
+        raw = p.getTimedTextTrackList?.() ?? [];
+      } catch {
+        raw = [];
+      }
+      if (raw.length !== scan.trackCount) {
+        scan.trackCount = raw.length;
+        if (raw.length > 0) {
+          collectTracks(p);
+          fillTrackSelects(normalizeTracks(raw));
+        } else {
+          setCheck("S2", "track list", "todo", "player \u5DF2\u5C31\u7DD2\uFF0C\u7B49\u5F85 track list \u8F09\u5165\u2026");
+        }
+      }
+      if (!scan.clockDone && !scan.clockRunning && videoEl()) {
+        scan.clockRunning = true;
+        try {
+          await collectClock(p);
+        } finally {
+          scan.clockDone = true;
+          scan.clockRunning = false;
+        }
+      }
+    } finally {
+      refreshing = false;
+      updateStatusLine();
+    }
+  }
+  function rescan() {
+    scan.trackCount = -1;
+    scan.clockDone = false;
+    notes.push("\u624B\u52D5\u91CD\u65B0\u6383\u63CF");
+    const p = currentPlayer();
+    if (p) void refresh(p);
+    renderPanel();
   }
   function buildPanel() {
+    if (panel) return;
     const el = document.createElement("div");
     el.id = PANEL_ID;
     el.style.cssText = "position:fixed;left:12px;bottom:12px;width:400px;max-height:62vh;overflow:auto;z-index:2147483647;background:rgba(8,8,8,.94);color:#ddd;font:12px/1.45 ui-monospace,Consolas,monospace;border:1px solid #555;border-radius:8px;padding:10px;";
@@ -621,7 +677,9 @@
     el.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
       <strong style="color:#80ff9f">TwoTrack M0 probe v${VERSION}</strong>
+      <button data-act="rescan" style="background:#222;color:#9f9;border:1px solid #444;border-radius:4px;padding:2px 6px;font:inherit;cursor:pointer">\u91CD\u65B0\u6383\u63CF</button>
     </div>
+    <div id="tt-status" style="color:#888;margin-bottom:6px">tracks: - \xB7 video: no</div>
     <div id="tt-checks"></div>
     <div style="margin:8px 0;border-top:1px solid #333;padding-top:8px">
       <div style="margin-bottom:4px">\u4E3B\u8ECC <select id="tt-top-track" style="max-width:100%"></select></div>
@@ -641,6 +699,7 @@
       const button = e.target.closest("button");
       if (!button) return;
       const act = button.dataset["act"];
+      if (act === "rescan") rescan();
       if (act === "harvest") void harvestAndFetch();
       if (act === "marker") toggleMarker();
       if (act === "seen-ok") reportMarker(true);
@@ -663,10 +722,22 @@
         option.textContent = `${t.bcp47} \xB7 ${t.label} (${t.role})`;
         select.appendChild(option);
       }
+      const keep = current && tracks.some((t) => t.trackId === current) ? current : "";
       const preferred = which === "top" ? "ja" : "zh";
-      const fallback = tracks.find((t) => t.bcp47.startsWith(preferred)) ?? tracks[0];
-      select.value = current || fallback?.trackId || "";
+      select.value = keep || tracks.find((t) => t.bcp47.startsWith(preferred))?.trackId || tracks[0]?.trackId || "";
     }
+  }
+  function updateStatusLine() {
+    const el = panel?.querySelector("#tt-status");
+    if (!el) return;
+    const active = (() => {
+      try {
+        return currentPlayer()?.getTimedTextTrack?.()?.bcp47 ?? "-";
+      } catch {
+        return "-";
+      }
+    })();
+    el.textContent = `tracks: ${scan.trackCount < 0 ? "-" : scan.trackCount} \xB7 active: ${active} \xB7 video: ${videoEl() ? "yes" : "no"} \xB7 movie: ${movieId || "-"}`;
   }
   function renderPanel() {
     if (!panel) return;
@@ -690,6 +761,14 @@
       userAgent: navigator.userAgent,
       movieId,
       movieSwitches,
+      activeTrack: (() => {
+        try {
+          const t = currentPlayer()?.getTimedTextTrack?.();
+          return t ? { trackId: t.trackId, bcp47: t.bcp47, displayName: t.displayName } : null;
+        } catch {
+          return null;
+        }
+      })(),
       checks: [...checks.values()],
       tracks: normalizeTracks((() => {
         try {
@@ -733,20 +812,27 @@
     booting = true;
     buildPanel();
     setCheck("S0", "page", "pass", location.href);
-    const p = await waitForPlayer(6e4);
+    setCheck("S2", "track list", "todo", "\u7B49\u5F85\u64AD\u653E\u5668\u8207 track list\u2026");
+    setCheck("S7", "player clock vs video.currentTime", "todo", "\u7B49\u5F85 <video> \u5143\u7D20\u2026");
+    setCheck("S9", "movie id change detected", "todo", "\u63DB\u96C6\u5F8C\u6703\u81EA\u52D5\u8A18\u9304");
+    const p = await waitForPlayer(9e4);
     if (!p) {
-      setCheck("S1", "player API", "fail", "60s \u5167\u627E\u4E0D\u5230 videoPlayer\uFF08\u53EF\u80FD\u9084\u6C92\u958B\u59CB\u64AD\u653E\uFF09");
+      setCheck("S1", "player API", "fail", "90s \u5167\u627E\u4E0D\u5230 videoPlayer\uFF08\u8ACB\u5148\u6309\u64AD\u653E\uFF09");
       booting = false;
       return;
     }
     booted = true;
     booting = false;
     collectSession(p);
-    const tracks = collectTracks(p);
-    fillTrackSelects(tracks);
-    await collectClock(p);
-    watchMovieSwitch(p);
-    renderPanel();
+    scan.movieId = safeMovieId(p);
+    await refresh(p);
+    if (!refreshTimer) {
+      refreshTimer = window.setInterval(() => {
+        const cur = currentPlayer();
+        if (cur) void refresh(cur);
+      }, 1200);
+    }
+    updateStatusLine();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => void boot(), { once: true });
   else void boot();

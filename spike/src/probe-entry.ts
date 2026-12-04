@@ -2,13 +2,17 @@
  * TwoTrack M0 probe — runs in the page's MAIN world on netflix.com.
  * No extension APIs are used here: everything (including the JSON export)
  * happens in page context. Nothing is uploaded anywhere.
+ *
+ * v0.2.0: the player object exists BEFORE its track list / <video> element do,
+ * so collection is a watchdog, not a one-shot boot (v0.1.0 filled the language
+ * dropdowns from an empty list and never retried).
  */
 import { clockDelta, describeMissingUrl, embeddedUrl, normalizeTracks } from './probe-core.js';
 import { parseSubtitle } from './parse.js';
 import { resolveTrackUrl } from './resolve.js';
 import type { ClockSample, Cue, TrackMeta } from './types.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const PANEL_ID = 'twotrack-m0-panel';
 
 // injection marker: lets the smoke test (and you, in DevTools) confirm the
@@ -52,6 +56,11 @@ let movieId = '';
 let movieSwitches = 0;
 let booted = false;
 let booting = false;
+let refreshing = false;
+let refreshTimer = 0;
+
+/** what the watchdog already collected, so each source is read exactly once */
+const scan = { trackCount: -1, clockDone: false, clockRunning: false, movieId: '' };
 
 /* ---------- netflix access ---------- */
 
@@ -111,22 +120,30 @@ function setCheck(id: string, label: string, status: Status, detail: string): vo
   renderPanel();
 }
 
-function collectSession(p: AnyPlayer): void {
-  let id = '';
+function safeMovieId(p: AnyPlayer | null): string {
   try {
-    id = String(p.getMovieId?.() ?? '');
+    return String(p?.getMovieId?.() ?? '');
   } catch {
-    id = '';
+    return '';
   }
+}
+
+function collectSession(p: AnyPlayer): void {
+  const id = safeMovieId(p);
   movieId = id;
-  const version = (() => {
-    try {
-      return String(p.getVersion?.() ?? nf()?.appContext?.state?.playerApp?.getAPI?.()?.videoPlayer?.getVersion?.() ?? 'n/a');
-    } catch {
-      return 'n/a';
-    }
-  })();
-  setCheck('S1', 'player API + movieId', id ? 'pass' : 'fail', id ? `movieId=${id} version=${version}` : 'player found but getMovieId() empty');
+  const api = {
+    list: typeof p.getTimedTextTrackList === 'function',
+    setTrack: typeof p.setTimedTextTrack === 'function',
+    getTrack: typeof p.getTimedTextTrack === 'function',
+    time: typeof p.getCurrentTime === 'function',
+    audio: typeof p.getAudioTrackList === 'function',
+  };
+  setCheck(
+    'S1',
+    'player API + movieId',
+    id ? 'pass' : 'fail',
+    id ? `movieId=${id} api=${JSON.stringify(api)}` : `player found but getMovieId() empty api=${JSON.stringify(api)}`,
+  );
 }
 
 function collectTracks(p: AnyPlayer): TrackMeta[] {
@@ -146,10 +163,10 @@ function collectTracks(p: AnyPlayer): TrackMeta[] {
   setCheck(
     'S2',
     'track list',
-    tracks.length > 0 ? 'pass' : 'fail',
+    tracks.length > 0 ? 'pass' : 'todo',
     tracks.length
       ? `${tracks.length} tracks — ` + tracks.slice(0, 8).map((t) => `${t.bcp47}/${t.role}`).join(', ')
-      : 'getTimedTextTrackList() empty',
+      : '等待 track list 載入…',
   );
   setCheck(
     'S3',
@@ -157,7 +174,9 @@ function collectTracks(p: AnyPlayer): TrackMeta[] {
     withEmbedded.length > 0 ? 'pass' : 'skip',
     withEmbedded.length
       ? `${withEmbedded.length}/${tracks.length} tracks carry a url (${withEmbedded[0]?.profiles.join(',')})`
-      : 'no downloadables on track objects → strategy C+D needed',
+      : tracks.length
+        ? 'no downloadables on track objects → strategy C+D needed'
+        : '等待 track list…',
   );
 
   let audio: unknown[] = [];
@@ -174,10 +193,7 @@ function collectTracks(p: AnyPlayer): TrackMeta[] {
 
 async function collectClock(p: AnyPlayer): Promise<void> {
   const v = videoEl();
-  if (!v) {
-    setCheck('S7', 'player clock vs video.currentTime', 'skip', 'no <video> element');
-    return;
-  }
+  if (!v) return;
   clockSamples.length = 0;
   for (let i = 0; i < 5; i++) {
     let playerMs = Number.NaN;
@@ -207,6 +223,9 @@ function selectedTrackId(which: 'top' | 'bottom'): string {
 }
 
 async function harvestAndFetch(): Promise<void> {
+  harvests.length = 0;
+  fetches.length = 0;
+
   const p = currentPlayer();
   if (!p) {
     notes.push('harvest: no player');
@@ -285,10 +304,17 @@ async function harvestAndFetch(): Promise<void> {
   }
 
   const okHarvest = harvests.some((h) => h.url);
-  setCheck('S4', 'resolve url (C+D switch)', okHarvest ? 'pass' : 'fail', harvests.map((h) => `${h.trackId}:${h.via ?? 'none'} ${h.elapsedMs ?? '-'}ms`).join(' | '));
+  setCheck(
+    'S4',
+    'resolve url (C+D switch)',
+    okHarvest ? 'pass' : 'fail',
+    harvests.length
+      ? harvests.map((h) => `${h.trackId}:${h.via ?? 'none'} ${h.elapsedMs ?? '-'}ms${h.error ? ` (${h.error})` : ''}`).join(' | ')
+      : '未選擇軌道（選單是否已載入？）',
+  );
 
   const fetched = fetches.filter((f) => f.status === 200);
-  setCheck('S5', 'fetch url after switching back', fetched.length > 0 ? 'pass' : 'fail', fetches.map((f) => `${f.trackId}:${f.status ?? 'ERR'} ${f.bytes}B`).join(' | '));
+  setCheck('S5', 'fetch url after switching back', fetched.length > 0 ? 'pass' : 'fail', fetches.map((f) => `${f.trackId}:${f.status ?? 'ERR'} ${f.bytes}B`).join(' | ') || '沒有可 fetch 的 URL');
 
   const withCues = fetches.filter((f) => f.cues > 0);
   setCheck(
@@ -303,6 +329,13 @@ async function harvestAndFetch(): Promise<void> {
 }
 
 /* ---------- S8 marker ---------- */
+
+function describeEl(el: Element): string {
+  const cls = typeof el.className === 'string' && el.className.trim()
+    ? `.${el.className.trim().split(/\s+/).slice(0, 2).join('.')}`
+    : '';
+  return `<${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${cls}>`;
+}
 
 function toggleMarker(): void {
   if (marker) {
@@ -331,7 +364,7 @@ function toggleMarker(): void {
     'position:absolute;left:50%;top:18%;transform:translateX(-50%);padding:6px 10px;background:rgba(0,0,0,.75);color:#80ff9f;font:600 16px/1.2 sans-serif;border:2px solid #80ff9f;border-radius:6px;pointer-events:none;z-index:2147483000;';
   container.appendChild(marker);
 
-  setCheck('S8', 'overlay inside player container', 'todo', `marker in <${container.tagName.toLowerCase()}> — 請按全螢幕後回報`);
+  setCheck('S8', 'overlay inside player container', 'todo', `marker in ${describeEl(container)} — 請按全螢幕後回報`);
   renderPanel();
 }
 
@@ -344,28 +377,69 @@ function reportMarker(visible: boolean): void {
   );
 }
 
-/* ---------- S9 movie switch ---------- */
+/* ---------- watchdog: tracks / clock / S9 ---------- */
 
-function watchMovieSwitch(p: AnyPlayer): void {
-  window.setInterval(() => {
-    let id = '';
-    try {
-      id = String(p.getMovieId?.() ?? '');
-    } catch {
-      return;
-    }
-    if (id && movieId && id !== movieId) {
+async function refresh(p: AnyPlayer): Promise<void> {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const id = safeMovieId(p);
+    if (id && scan.movieId && id !== scan.movieId) {
       movieSwitches++;
-      notes.push(`movieId ${movieId} → ${id} at ${new Date().toISOString()}`);
-      movieId = id;
-      setCheck('S9', 'movie id change detected', 'pass', `${movieSwitches} change(s), latest=${id} → overlay 必須清空（M1 驗收項）`);
+      notes.push(`movieId ${scan.movieId} → ${id}（S9：M1 必須在此清空 overlay 與快取閘門）`);
+      scan.trackCount = -1;
+      scan.clockDone = false;
+      setCheck('S9', 'movie id change detected', 'pass', `${movieSwitches} 次，最新=${id}`);
     }
-  }, 1000);
+    if (id) {
+      scan.movieId = id;
+      movieId = id;
+    }
+
+    let raw: Record<string, unknown>[] = [];
+    try {
+      raw = p.getTimedTextTrackList?.() ?? [];
+    } catch {
+      raw = [];
+    }
+    if (raw.length !== scan.trackCount) {
+      scan.trackCount = raw.length;
+      if (raw.length > 0) {
+        collectTracks(p);
+        fillTrackSelects(normalizeTracks(raw));
+      } else {
+        setCheck('S2', 'track list', 'todo', 'player 已就緒，等待 track list 載入…');
+      }
+    }
+
+    if (!scan.clockDone && !scan.clockRunning && videoEl()) {
+      scan.clockRunning = true;
+      try {
+        await collectClock(p);
+      } finally {
+        scan.clockDone = true;
+        scan.clockRunning = false;
+      }
+    }
+  } finally {
+    refreshing = false;
+    updateStatusLine();
+  }
+}
+
+function rescan(): void {
+  scan.trackCount = -1;
+  scan.clockDone = false;
+  notes.push('手動重新掃描');
+  const p = currentPlayer();
+  if (p) void refresh(p);
+  renderPanel();
 }
 
 /* ---------- panel ---------- */
 
 function buildPanel(): void {
+  if (panel) return;
   const el = document.createElement('div');
   el.id = PANEL_ID;
   el.style.cssText =
@@ -376,7 +450,9 @@ function buildPanel(): void {
   el.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
       <strong style="color:#80ff9f">TwoTrack M0 probe v${VERSION}</strong>
+      <button data-act="rescan" style="background:#222;color:#9f9;border:1px solid #444;border-radius:4px;padding:2px 6px;font:inherit;cursor:pointer">重新掃描</button>
     </div>
+    <div id="tt-status" style="color:#888;margin-bottom:6px">tracks: - · video: no</div>
     <div id="tt-checks"></div>
     <div style="margin:8px 0;border-top:1px solid #333;padding-top:8px">
       <div style="margin-bottom:4px">主軌 <select id="tt-top-track" style="max-width:100%"></select></div>
@@ -397,6 +473,7 @@ function buildPanel(): void {
     const button = (e.target as HTMLElement).closest('button');
     if (!button) return;
     const act = button.dataset['act'];
+    if (act === 'rescan') rescan();
     if (act === 'harvest') void harvestAndFetch();
     if (act === 'marker') toggleMarker();
     if (act === 'seen-ok') reportMarker(true);
@@ -421,10 +498,23 @@ function fillTrackSelects(tracks: TrackMeta[]): void {
       option.textContent = `${t.bcp47} · ${t.label} (${t.role})`;
       select.appendChild(option);
     }
+    const keep = current && tracks.some((t) => t.trackId === current) ? current : '';
     const preferred = which === 'top' ? 'ja' : 'zh';
-    const fallback = tracks.find((t) => t.bcp47.startsWith(preferred)) ?? tracks[0];
-    select.value = current || fallback?.trackId || '';
+    select.value = keep || tracks.find((t) => t.bcp47.startsWith(preferred))?.trackId || tracks[0]?.trackId || '';
   }
+}
+
+function updateStatusLine(): void {
+  const el = panel?.querySelector('#tt-status');
+  if (!el) return;
+  const active = (() => {
+    try {
+      return currentPlayer()?.getTimedTextTrack?.()?.bcp47 ?? '-';
+    } catch {
+      return '-';
+    }
+  })();
+  el.textContent = `tracks: ${scan.trackCount < 0 ? '-' : scan.trackCount} · active: ${active} · video: ${videoEl() ? 'yes' : 'no'} · movie: ${movieId || '-'}`;
 }
 
 function renderPanel(): void {
@@ -455,6 +545,14 @@ function buildReport(): Record<string, unknown> {
     userAgent: navigator.userAgent,
     movieId,
     movieSwitches,
+    activeTrack: (() => {
+      try {
+        const t = currentPlayer()?.getTimedTextTrack?.();
+        return t ? { trackId: t.trackId, bcp47: t.bcp47, displayName: t.displayName } : null;
+      } catch {
+        return null;
+      }
+    })(),
     checks: [...checks.values()],
     tracks: normalizeTracks((() => {
       try {
@@ -502,10 +600,13 @@ async function boot(): Promise<void> {
   booting = true;
   buildPanel();
   setCheck('S0', 'page', 'pass', location.href);
+  setCheck('S2', 'track list', 'todo', '等待播放器與 track list…');
+  setCheck('S7', 'player clock vs video.currentTime', 'todo', '等待 <video> 元素…');
+  setCheck('S9', 'movie id change detected', 'todo', '換集後會自動記錄');
 
-  const p = await waitForPlayer(60_000);
+  const p = await waitForPlayer(90_000);
   if (!p) {
-    setCheck('S1', 'player API', 'fail', '60s 內找不到 videoPlayer（可能還沒開始播放）');
+    setCheck('S1', 'player API', 'fail', '90s 內找不到 videoPlayer（請先按播放）');
     booting = false;
     return;
   }
@@ -513,11 +614,15 @@ async function boot(): Promise<void> {
   booting = false;
 
   collectSession(p);
-  const tracks = collectTracks(p);
-  fillTrackSelects(tracks);
-  await collectClock(p);
-  watchMovieSwitch(p);
-  renderPanel();
+  scan.movieId = safeMovieId(p);
+  await refresh(p);
+  if (!refreshTimer) {
+    refreshTimer = window.setInterval(() => {
+      const cur = currentPlayer();
+      if (cur) void refresh(cur);
+    }, 1200);
+  }
+  updateStatusLine();
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => void boot(), { once: true });

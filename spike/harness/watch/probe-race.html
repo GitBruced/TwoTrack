@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<link rel="icon" href="data:," />
+<title>probe race</title>
+<style>body{background:#111;color:#eee;font:13px system-ui;padding:16px}video{width:320px;height:180px;background:#000}</style>
+</head>
+<body>
+<h1>probe race — 模擬「player 先出現、track list 後到」</h1>
+<video muted playsinline></video>
+
+<script>
+  // 這是 v0.1.0 壞掉的那個時序：player 物件立刻可用，但軌道清單 2.5s 後才出現。
+  const tracks = [
+    { trackId: 'T:ja', bcp47: 'ja', displayName: '日本語', rawTrackType: 'subtitles',
+      ttDownloadables: { 'webvtt-lssdh-ios8': { urls: [{ url: '../fixtures/ja.vtt' }] } } },
+    { trackId: 'T:en', bcp47: 'en', displayName: 'English', rawTrackType: 'subtitles',
+      ttDownloadables: { 'imsc1.1': { urls: [{ url: '../fixtures/en-ms.xml' }] } } },
+  ];
+  window.__tracksReady = false;
+  window.setTimeout(() => { window.__tracksReady = true; }, 2500);
+
+  const player = {
+    getMovieId: () => '81071684',
+    getTimedTextTrackList: () => (window.__tracksReady ? tracks : []),
+    getTimedTextTrack: () => tracks[0],
+    getAudioTrackList: () => [{ bcp47: 'ja' }],
+    getCurrentTime: () => 0,
+    setTimedTextTrack: () => {},
+  };
+  const api = { getAllPlayerSessionIds: () => ['watch-1'], getVideoPlayerBySessionId: () => player };
+  window.netflix = { appContext: { state: { playerApp: { getAPI: () => ({ videoPlayer: api }) } } } };
+</script>
+<script src="/extension/probe.js"></script>
+</body>
+</html>
