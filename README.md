@@ -23,10 +23,38 @@ pnpm build                 # 產出 .output/chrome-mv3
 | `pnpm dev` | WXT 開發模式（HMR） |
 | `pnpm test` | vitest（jsdom）：parser / cue index / resolver / pairing / settings / rpc |
 | `pnpm typecheck` | `wxt prepare` + `tsc --noEmit` |
+| `pnpm zip` | 產出上架用的 `.zip` |
 | `pnpm build:dev` | 打包 `dev/` 假 player harness |
 | `pnpm e2e` | Playwright（Edge headless）跑 harness 雙軌渲染 13 項 |
 | `pnpm check:extension` | 驗 `.output` 的 manifest 與 bundle（15 項） |
 | `pnpm verify` | 上面全部（gate） |
+
+## 建置與輸出
+
+`pnpm build` 產出的是**可以直接載入瀏覽器的資料夾**，不是單一檔案：
+
+```
+.output/
+├─ chrome-mv3/                  ← unpacked，載入用
+└─ twotrack-0.1.0-chrome.zip    ← pnpm zip 產生，上架用
+```
+
+**為什麼叫 `chrome-mv3`**：WXT 的輸出路徑規則是 `.output/<browser>-mv<manifestVersion>`，預設 `browser = chrome`、manifest = v3。Edge 是 Chromium，吃**同一份** MV3 產物，不需要另外建。
+
+| 指令 | 產物 | 用途 |
+|---|---|---|
+| `pnpm dev` | `.output/chrome-mv3-dev/`（HMR） | 開發，會自動開瀏覽器 |
+| `pnpm build` | `.output/chrome-mv3/` | 載入未封裝、驗收 |
+| `pnpm zip` | `.output/twotrack-<version>-chrome.zip` | Chrome Web Store／Edge Add-ons 上架 |
+| `pnpm build -- --analyze` | 同上 + `stats.html` | 看 bundle 組成與大小 |
+| `npx wxt build -b edge` | `.output/edge-mv3/` | 想分資料夾時用，內容與 chrome 相同 |
+| `npx wxt build -b firefox` | `.output/firefox-mv2/` | 目前**不支援**，見下 |
+
+版本號只有一個來源：`package.json` 的 `version`。WXT 會寫進 manifest，也用在 zip 檔名 —— 不要在 `wxt.config.ts` 另外手寫（先前就是因此出現 manifest 0.1.0、zip 0.0.0 的不一致）。
+
+想改輸出位置（例如 `dist/`）可在 `wxt.config.ts` 設 `outDir`，但沒有必要。
+
+**Firefox 為什麼不支援**：我們的 `netflix-main.content.ts` 用 `world: 'MAIN'`（Chromium 111+ 才有），Firefox 需要用 `injectScript()` 注入，是另一條路徑；目前只支援 Chromium 系（Chrome／Edge／Brave／Vivaldi）。
 
 ## 目錄
 

@@ -5,7 +5,6 @@ export default defineConfig({
   manifest: {
     name: 'TwoTrack',
     description: '同時顯示兩軌字幕（雙軌自繪）— Dual subtitles for Netflix.',
-    version: '0.1.0',
     minimum_chrome_version: '111',
     permissions: ['storage'],
     host_permissions: [
