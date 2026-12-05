@@ -1,0 +1,52 @@
+name: Release
+
+# release.bat tags locally and pushes; this workflow turns the tag into a GitHub Release
+# with the built zip attached. No manual dispatch: the tag is the trigger.
+on:
+  push:
+    tags: "v*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # git-cliff needs the full history to render the tag's notes
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build & zip
+        run: |
+          pnpm build
+          pnpm zip
+
+      - name: Install git-cliff & generate release notes
+        run: |
+          CLIFF_VERSION=$(curl -fsSL https://api.github.com/repos/orhun/git-cliff/releases/latest \
+            | grep '"tag_name"' | cut -d'"' -f4)
+          curl -fsSL "https://github.com/orhun/git-cliff/releases/download/$CLIFF_VERSION/git-cliff-${CLIFF_VERSION#v}-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar xz
+          ./git-cliff-${CLIFF_VERSION#v}/git-cliff \
+            --config cliff.toml --latest --offline --strip all --output .release_notes.tmp
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            --title "${{ github.ref_name }}" \
+            --notes-file .release_notes.tmp \
+            .output/twotrack-*-chrome.zip
