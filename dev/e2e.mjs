@@ -117,14 +117,33 @@ try {
     const row = host.shadowRoot.querySelector('[data-slot="top"]');
     await new Promise((r) => requestAnimationFrame(r));
     const before = parseFloat(getComputedStyle(row).fontSize);
-    host.style.setProperty('--tt-scale', '2');
+    host.style.setProperty('--tt-top-scale', '2');
     await new Promise((r) => requestAnimationFrame(r));
     const doubled = parseFloat(getComputedStyle(row).fontSize);
-    host.style.setProperty('--tt-scale', '1');
+    host.style.setProperty('--tt-top-scale', '1');
     return { before, doubled, bg: getComputedStyle(row).backgroundColor };
   });
   check('font scale doubles row size', Math.abs(style.doubled - style.before * 2) < 0.6, `${style.before} -> ${style.doubled}`);
   check('subtitle plate is fully transparent', /rgba\(0, 0, 0, 0\)|transparent/.test(style.bg), style.bg);
+
+  // rows keep their slot when one goes empty (issue: top row dropping down)
+  const shift = await page.evaluate(async () => {
+    const host = document.querySelector('[data-tt-overlay]');
+    const shadow = host.shadowRoot;
+    const top = shadow.querySelector('[data-slot="top"]');
+    const bottom = shadow.querySelector('[data-slot="bottom"]');
+    window.__harness.setManual('一行目', '二行目');
+    await new Promise((r) => requestAnimationFrame(r));
+    const withBottom = top.getBoundingClientRect().top;
+    window.__harness.setManual('一行目', '');
+    await new Promise((r) => requestAnimationFrame(r));
+    const withoutBottom = top.getBoundingClientRect().top;
+    window.__harness.setManual(null);
+    return { withBottom, withoutBottom };
+  });
+  check('top row does not move when the bottom disappears',
+    Math.abs(shift.withBottom - shift.withoutBottom) < 1,
+    `${shift.withBottom.toFixed(1)} -> ${shift.withoutBottom.toFixed(1)}`);
 
   const failed = results.filter((r) => !r.ok);
   for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  — ${r.detail}` : ''}`);

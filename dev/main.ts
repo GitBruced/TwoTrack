@@ -33,6 +33,7 @@ const statusEl = document.getElementById('status') as HTMLElement;
 const modeEl = document.getElementById('mode') as HTMLSelectElement;
 
 const overlay = createOverlay(playerEl);
+let manual: { top: string; bottom: string } | null = null;
 const errors: string[] = [];
 let stub = installStub('A', video);
 let mode: StubMode = 'A';
@@ -124,8 +125,8 @@ function seek(t: number): void {
 }
 
 function render(): void {
-  const textTop = top.index ? joinCues(top.index.find(video.currentTime)) : '';
-  const textBottom = bottom.index ? joinCues(bottom.index.find(video.currentTime)) : '';
+  const textTop = manual ? manual.top : top.index ? joinCues(top.index.find(video.currentTime)) : '';
+  const textBottom = manual ? manual.bottom : bottom.index ? joinCues(bottom.index.find(video.currentTime)) : '';
   overlay.update(textTop, textBottom);
 
   const describe = (slot: Slot): string =>
@@ -184,5 +185,15 @@ document.querySelectorAll<HTMLElement>('[data-seek]').forEach((el) => {
   el.addEventListener('click', () => seek(Number(el.dataset['seek'])));
 });
 
-(window as any).__harness = { setMode, resolveAll, seek, state };
+(window as any).__harness = {
+  setMode,
+  resolveAll,
+  seek,
+  state,
+  /** pause the rAF text and pin arbitrary rows (layout tests) */
+  setManual: (manualTop: string | null, manualBottom = '') => {
+    manual = manualTop === null ? null : { top: manualTop, bottom: manualBottom };
+    render();
+  },
+};
 render();

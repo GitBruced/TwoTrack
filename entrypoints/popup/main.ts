@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { FONT_KEYS, FONT_STACKS } from '../../src/lib/fonts';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../../src/lib/settings';
 import type { Settings } from '../../src/lib/settings';
 import type { TrackMeta } from '../../src/lib/types';
@@ -25,8 +26,14 @@ const el = {
   bottom: $<HTMLSelectElement>('bottom'),
   swap: $<HTMLButtonElement>('swap'),
   reload: $<HTMLButtonElement>('reload'),
-  font: $<HTMLInputElement>('font'),
-  fontOut: $<HTMLOutputElement>('fontOut'),
+  topSize: $<HTMLInputElement>('topSize'),
+  topSizeOut: $<HTMLOutputElement>('topSizeOut'),
+  bottomSize: $<HTMLInputElement>('bottomSize'),
+  bottomSizeOut: $<HTMLOutputElement>('bottomSizeOut'),
+  lineHeight: $<HTMLInputElement>('lineHeight'),
+  lineOut: $<HTMLOutputElement>('lineOut'),
+  topFont: $<HTMLSelectElement>('topFont'),
+  bottomFont: $<HTMLSelectElement>('bottomFont'),
   bottomPos: $<HTMLInputElement>('bottomPos'),
   bottomOut: $<HTMLOutputElement>('bottomOut'),
   topOffset: $<HTMLInputElement>('topOffset'),
@@ -65,7 +72,7 @@ function statusLine(prefix: string, info: SlotInfo): string {
   return `${prefix} ${name} · ${describeStatus(info)}`;
 }
 
-function fillSelect(select: HTMLSelectElement, value: string | null): void {
+function fillTracks(select: HTMLSelectElement, value: string | null): void {
   select.innerHTML = '';
   const none = document.createElement('option');
   none.value = '';
@@ -81,11 +88,31 @@ function fillSelect(select: HTMLSelectElement, value: string | null): void {
   select.disabled = tracks.length === 0;
 }
 
+function fillFonts(select: HTMLSelectElement, value: string): void {
+  select.innerHTML = '';
+  for (const key of FONT_KEYS) {
+    const option = document.createElement('option');
+    option.value = key;
+    option.textContent = FONT_STACKS[key].label;
+    select.appendChild(option);
+  }
+  select.value = value;
+}
+
 function render(): void {
   el.enabled.checked = settings.enabled;
   el.hideNative.checked = settings.hideNative;
-  el.font.value = String(settings.fontSizePct);
-  el.fontOut.textContent = `${settings.fontSizePct}%`;
+
+  el.topSize.value = String(settings.topSizePct);
+  el.topSizeOut.textContent = `${settings.topSizePct}%`;
+  el.bottomSize.value = String(settings.bottomSizePct);
+  el.bottomSizeOut.textContent = `${settings.bottomSizePct}%`;
+  el.lineHeight.value = String(settings.lineHeightPct);
+  el.lineOut.textContent = `${settings.lineHeightPct}%`;
+
+  fillFonts(el.topFont, settings.topFont);
+  fillFonts(el.bottomFont, settings.bottomFont);
+
   el.bottomPos.value = String(settings.bottomPct);
   el.bottomOut.textContent = `${settings.bottomPct}%`;
   el.topOffset.value = String(settings.topOffsetMs);
@@ -93,8 +120,8 @@ function render(): void {
   el.bottomOffset.value = String(settings.bottomOffsetMs);
   el.bottomOffsetOut.textContent = `${settings.bottomOffsetMs}ms`;
 
-  fillSelect(el.top, settings.topTrackId);
-  fillSelect(el.bottom, settings.bottomTrackId);
+  fillTracks(el.top, settings.topTrackId);
+  fillTracks(el.bottom, settings.bottomTrackId);
 
   el.hint.textContent = tracks.length
     ? `此片有 ${tracks.length} 軌字幕；選「自動」＝音軌語言／介面語言。`
@@ -123,11 +150,9 @@ function bind(): void {
 
   el.top.addEventListener('change', () => void save({ topTrackId: el.top.value || null }));
   el.bottom.addEventListener('change', () => void save({ bottomTrackId: el.bottom.value || null }));
-
   el.swap.addEventListener('click', () => {
     void save({ topTrackId: el.bottom.value || null, bottomTrackId: el.top.value || null });
   });
-
   el.reload.addEventListener('click', () => {
     void (async () => {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
@@ -135,25 +160,27 @@ function bind(): void {
     })();
   });
 
-  el.font.addEventListener('input', () => {
-    el.fontOut.textContent = `${el.font.value}%`;
-  });
-  el.font.addEventListener('change', () => void save({ fontSizePct: Number(el.font.value) }));
+  const slider = (
+    input: HTMLInputElement,
+    output: HTMLOutputElement,
+    template: (value: number) => string,
+    commit: (value: number) => Partial<Settings>,
+  ): void => {
+    input.addEventListener('input', () => {
+      output.textContent = template(Number(input.value));
+    });
+    input.addEventListener('change', () => void save(commit(Number(input.value))));
+  };
 
-  el.bottomPos.addEventListener('input', () => {
-    el.bottomOut.textContent = `${el.bottomPos.value}%`;
-  });
-  el.bottomPos.addEventListener('change', () => void save({ bottomPct: Number(el.bottomPos.value) }));
+  slider(el.topSize, el.topSizeOut, (v) => `${v}%`, (v) => ({ topSizePct: v }));
+  slider(el.bottomSize, el.bottomSizeOut, (v) => `${v}%`, (v) => ({ bottomSizePct: v }));
+  slider(el.lineHeight, el.lineOut, (v) => `${v}%`, (v) => ({ lineHeightPct: v }));
+  slider(el.bottomPos, el.bottomOut, (v) => `${v}%`, (v) => ({ bottomPct: v }));
+  slider(el.topOffset, el.topOut, (v) => `${v}ms`, (v) => ({ topOffsetMs: v }));
+  slider(el.bottomOffset, el.bottomOffsetOut, (v) => `${v}ms`, (v) => ({ bottomOffsetMs: v }));
 
-  el.topOffset.addEventListener('input', () => {
-    el.topOut.textContent = `${el.topOffset.value}ms`;
-  });
-  el.topOffset.addEventListener('change', () => void save({ topOffsetMs: Number(el.topOffset.value) }));
-
-  el.bottomOffset.addEventListener('input', () => {
-    el.bottomOffsetOut.textContent = `${el.bottomOffset.value}ms`;
-  });
-  el.bottomOffset.addEventListener('change', () => void save({ bottomOffsetMs: Number(el.bottomOffset.value) }));
+  el.topFont.addEventListener('change', () => void save({ topFont: el.topFont.value as Settings['topFont'] }));
+  el.bottomFont.addEventListener('change', () => void save({ bottomFont: el.bottomFont.value as Settings['bottomFont'] }));
 }
 
 async function init(): Promise<void> {

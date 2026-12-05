@@ -74,8 +74,13 @@
       "name": "subtitle plate is fully transparent",
       "ok": true,
       "detail": "rgba(0, 0, 0, 0)"
+    },
+    {
+      "name": "top row does not move when the bottom disappears",
+      "ok": true,
+      "detail": "272.2 -> 272.9"
     }
   ],
   "consoleErrors": [],
-  "at": "2026-12-04T18:50:53.282Z"
+  "at": "2026-12-05T02:33:00.550Z"
 }

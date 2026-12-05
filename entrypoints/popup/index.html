@@ -33,22 +33,49 @@
     </section>
 
     <section class="options">
+      <div class="grid2">
+        <label>
+          上排字級 <output id="topSizeOut">100%</output>
+          <input type="range" id="topSize" min="50" max="200" step="5" />
+        </label>
+        <label>
+          下排字級 <output id="bottomSizeOut">100%</output>
+          <input type="range" id="bottomSize" min="50" max="200" step="5" />
+        </label>
+      </div>
+
       <label>
-        字級 <output id="fontOut">100%</output>
-        <input type="range" id="font" min="60" max="160" step="5" />
+        行高 <output id="lineOut">125%</output>
+        <input type="range" id="lineHeight" min="90" max="220" step="5" />
       </label>
+
+      <div class="grid2">
+        <label>
+          上排字型
+          <select id="topFont"></select>
+        </label>
+        <label>
+          下排字型
+          <select id="bottomFont"></select>
+        </label>
+      </div>
+
       <label>
         距離底部 <output id="bottomOut">8%</output>
         <input type="range" id="bottomPos" min="2" max="40" step="1" />
       </label>
-      <label>
-        上排位移 <output id="topOut">0ms</output>
-        <input type="range" id="topOffset" min="-3000" max="3000" step="50" />
-      </label>
-      <label>
-        下排位移 <output id="bottomOffsetOut">0ms</output>
-        <input type="range" id="bottomOffset" min="-3000" max="3000" step="50" />
-      </label>
+
+      <div class="grid2">
+        <label>
+          上排位移 <output id="topOut">0ms</output>
+          <input type="range" id="topOffset" min="-3000" max="3000" step="50" />
+        </label>
+        <label>
+          下排位移 <output id="bottomOffsetOut">0ms</output>
+          <input type="range" id="bottomOffset" min="-3000" max="3000" step="50" />
+        </label>
+      </div>
+
       <label class="check">
         <input type="checkbox" id="hideNative" />
         <span>隱藏 Netflix 原生字幕</span>

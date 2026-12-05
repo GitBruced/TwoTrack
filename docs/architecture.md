@@ -93,3 +93,10 @@ IDLE ──movieId 變更──▶ SESSION_UP ──機會式抓取（播前空�
 - **音軌**：`getAudioTrack()` 優先，取不到才退回 `getAudioTrackList()[0]`。
 - **快取**：`planCache()` 純函式決定淘汰（預設 6 MB / 200 筆），`storage.local` 寫入失敗時整批清空後重試一次。
 - **渲染**：video 元素與 hide-native `<style>` 都只建立/查詢一次；cue 文字以 `start:count` 為 key 快取，不每幀 `joinCues`。
+
+### 樣式（v0.2.0）
+
+- 每個 slot 獨立：`--tt-top-scale` / `--tt-bottom-scale`、`--tt-font-top` / `--tt-font-bottom`；共用 `--tt-line`、`--tt-bottom`。
+- 字型以白名單 key（`src/lib/fonts.ts`）儲存，CSS 只吃解析後的 stack，避免把任意字串塞進 style。
+- **版面穩定**：兩個 row 都保留高度（`min-height: 1em * line-height`）並用 `visibility` 切換，空行不再讓另一行跳位。
+- 字幕文字的硬換行在 content 層以 `flattenLines()` 合併；`joinCues()` 仍保留原始行資訊給診斷用。

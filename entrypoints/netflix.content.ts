@@ -3,6 +3,7 @@ import { defineContentScript } from 'wxt/utils/define-content-script';
 import { CueIndex, joinCues } from '../src/lib/cues';
 import { cueStats, isImageTrack, textCuesOnly } from '../src/lib/summary';
 import { noticeFor } from '../src/lib/notice';
+import { flattenLines } from '../src/lib/text';
 import { createOverlay } from '../src/lib/overlay';
 import type { OverlayHandle } from '../src/lib/overlay';
 import { parseSubtitle } from '../src/lib/parse';
@@ -85,7 +86,8 @@ function textFor(slot: Slot, seconds: number): string {
   const key = cues.length ? `${cues[0]?.start ?? 0}:${cues.length}` : '';
   if (key !== slot.lastKey) {
     slot.lastKey = key;
-    slot.text = joinCues(cues);
+    // source line breaks (from <br/>) are merged: wrapping is decided by width
+    slot.text = flattenLines(joinCues(cues));
   }
   return slot.text;
 }
