@@ -32,7 +32,7 @@ export function createOverlay(container: HTMLElement): OverlayHandle {
   shadow.innerHTML = `
     <style>
       :host { all: initial; }
-      .wrap { display:flex; flex-direction:column; align-items:center; gap:.35em; width:100%; }
+      .wrap { position:relative; display:flex; flex-direction:column; align-items:center; gap:.35em; width:100%; }
       .row {
         max-width:92%; text-align:center; white-space:pre-wrap;
         line-height:var(--tt-line, 1.25);
@@ -40,9 +40,10 @@ export function createOverlay(container: HTMLElement): OverlayHandle {
         text-shadow:0 0 3px #000, 0 1px 4px #000;
         background:var(--tt-bg, transparent); border-radius:6px; padding:.05em .25em;
         box-sizing:border-box;
-        /* reserved so an empty row never collapses the other one's position */
+        /* reserved so an empty row never collapses the other one's position.
+           1 line box = 1em * line-height; padding adds .05em top + .05em bottom */
         visibility:hidden;
-        min-height:calc(1em * var(--tt-line, 1.25));
+        min-height:calc(1em * var(--tt-line, 1.25) + .1em);
       }
       .row:not(:empty) { visibility:visible; }
       .row.top {
@@ -57,7 +58,9 @@ export function createOverlay(container: HTMLElement): OverlayHandle {
       .row.img { padding:0; background:transparent; }
       .row.img img { max-width:100%; display:block; }
       .notice {
-        font-size:calc(var(--tt-px, 720) * 1px * .018 * var(--tt-scale, 1));
+        /* out of flow: showing/hiding it must not move the subtitle rows */
+        position:absolute; left:0; right:0; bottom:calc(100% + .45em);
+        font-size:calc(var(--tt-px, 720) * 1px * .018);
         color:#fff; opacity:.62; text-shadow:0 0 2px #000;
         letter-spacing:.02em; text-align:center;
       }

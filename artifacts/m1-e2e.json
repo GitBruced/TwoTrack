@@ -76,11 +76,21 @@
       "detail": "rgba(0, 0, 0, 0)"
     },
     {
-      "name": "top row does not move when the bottom disappears",
+      "name": "top row stays put when the bottom goes empty",
       "ok": true,
-      "detail": "272.2 -> 272.9"
+      "detail": "272.19 -> 272.19"
+    },
+    {
+      "name": "top row stays put when the notice appears",
+      "ok": true,
+      "detail": "272.19 -> 272.19"
+    },
+    {
+      "name": "bottom row stays put when the top goes empty",
+      "ok": true,
+      "detail": "289.44 -> 289.44"
     }
   ],
   "consoleErrors": [],
-  "at": "2026-12-05T02:33:00.550Z"
+  "at": "2026-12-05T09:19:16.609Z"
 }

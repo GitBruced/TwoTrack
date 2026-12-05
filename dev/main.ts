@@ -195,5 +195,6 @@ document.querySelectorAll<HTMLElement>('[data-seek]').forEach((el) => {
     manual = manualTop === null ? null : { top: manualTop, bottom: manualBottom };
     render();
   },
+  setNotice: (text: string) => overlay.notice(text),
 };
 render();

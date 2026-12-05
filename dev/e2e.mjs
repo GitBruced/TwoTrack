@@ -126,24 +126,40 @@ try {
   check('font scale doubles row size', Math.abs(style.doubled - style.before * 2) < 0.6, `${style.before} -> ${style.doubled}`);
   check('subtitle plate is fully transparent', /rgba\(0, 0, 0, 0\)|transparent/.test(style.bg), style.bg);
 
-  // rows keep their slot when one goes empty (issue: top row dropping down)
-  const shift = await page.evaluate(async () => {
+  // rows keep their slot regardless of what the other row / the notice does
+  const layout = await page.evaluate(async () => {
+    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const host = document.querySelector('[data-tt-overlay]');
     const shadow = host.shadowRoot;
-    const top = shadow.querySelector('[data-slot="top"]');
-    const bottom = shadow.querySelector('[data-slot="bottom"]');
-    window.__harness.setManual('一行目', '二行目');
-    await new Promise((r) => requestAnimationFrame(r));
-    const withBottom = top.getBoundingClientRect().top;
-    window.__harness.setManual('一行目', '');
-    await new Promise((r) => requestAnimationFrame(r));
-    const withoutBottom = top.getBoundingClientRect().top;
+    const topEl = shadow.querySelector('[data-slot="top"]');
+    const bottomEl = shadow.querySelector('[data-slot="bottom"]');
+    const measure = async (top, bottom, notice) => {
+      window.__harness.setManual(top, bottom);
+      window.__harness.setNotice(notice);
+      await frame();
+      return {
+        top: topEl.getBoundingClientRect().top,
+        bottom: bottomEl.getBoundingClientRect().top,
+      };
+    };
+    const both = await measure('一行目', '二行目', '');
+    const bottomGone = await measure('一行目', '', '');
+    const withNotice = await measure('一行目', '', '字幕同步中…');
+    const topGone = await measure('', '二行目', '');
+    window.__harness.setNotice('');
     window.__harness.setManual(null);
-    return { withBottom, withoutBottom };
+    return { both, bottomGone, withNotice, topGone };
   });
-  check('top row does not move when the bottom disappears',
-    Math.abs(shift.withBottom - shift.withoutBottom) < 1,
-    `${shift.withBottom.toFixed(1)} -> ${shift.withoutBottom.toFixed(1)}`);
+
+  check('top row stays put when the bottom goes empty',
+    Math.abs(layout.both.top - layout.bottomGone.top) < 0.5,
+    `${layout.both.top.toFixed(2)} -> ${layout.bottomGone.top.toFixed(2)}`);
+  check('top row stays put when the notice appears',
+    Math.abs(layout.bottomGone.top - layout.withNotice.top) < 0.5,
+    `${layout.bottomGone.top.toFixed(2)} -> ${layout.withNotice.top.toFixed(2)}`);
+  check('bottom row stays put when the top goes empty',
+    Math.abs(layout.both.bottom - layout.topGone.bottom) < 0.5,
+    `${layout.both.bottom.toFixed(2)} -> ${layout.topGone.bottom.toFixed(2)}`);
 
   const failed = results.filter((r) => !r.ok);
   for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  — ${r.detail}` : ''}`);
