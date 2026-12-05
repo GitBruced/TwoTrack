@@ -1,15 +1,6 @@
-#!/usr/bin/env bash
-# M1 gate: typecheck -> unit tests -> WXT build -> manifest/bundle checks
-set -euo pipefail
-cd "$(dirname "$0")/.."
-echo "== wxt prepare =="
-npx wxt prepare
-echo "== typecheck =="
-npx tsc --noEmit
-echo "== tests =="
-npx vitest run
-echo "== build extension =="
-npx wxt build
-echo "== manifest checks =="
-node scripts/check-extension.mjs
-echo "== ok =="
+@echo off
+:: Gate lives in scripts/verify.mjs — this shim only keeps the .ulw/verify.cmd convention.
+:: (The old content was a bash script behind a .cmd name; on this machine `bash` is WSL's stub.)
+cd /d "%~dp0.."
+node scripts/verify.mjs
+exit /b %ERRORLEVEL%

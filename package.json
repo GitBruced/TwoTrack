@@ -19,7 +19,7 @@
     "build:dev": "node dev/build.mjs",
     "e2e": "node dev/e2e.mjs",
     "check:extension": "node scripts/check-extension.mjs",
-    "verify": "bash .ulw/verify.cmd"
+    "verify": "node scripts/verify.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
