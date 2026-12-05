@@ -1,4 +1,5 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
+import { version } from '../package.json';
 import { normalizeTracks } from '../src/lib/probe-core';
 import { resolveTrackUrl } from '../src/lib/resolve';
 import type { MainClock, MainData, MainRequest, MainResolve, MainState } from '../src/lib/protocol';
@@ -126,8 +127,8 @@ export default defineContentScript({
   runAt: 'document_start',
   world: 'MAIN',
   main() {
-    (window as any).__twotrackMain = { version: '0.1.0' };
-    document.documentElement.dataset['ttMain'] = '0.1.0'; // diagnostics: MAIN script alive
+    (window as any).__twotrackMain = { version };
+    document.documentElement.dataset['ttMain'] = version; // diagnostics: MAIN script alive
     window.addEventListener('message', (event: MessageEvent) => {
       if (event.source !== window && event.source !== null) return;
       const request = event.data as MainRequest | null;
