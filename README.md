@@ -1,60 +1,95 @@
 # TwoTrack
 
-Netflix 網頁版的**雙軌字幕**擴充：同時顯示兩種語言的官方字幕，兩格都由使用者指定。
-採「雙軌自繪」——隱藏 Netflix 原生字幕，用自己的 overlay 畫兩行，外觀與位置一致。
+Netflix 網頁版的**雙軌字幕**擴充：同時顯示兩種語言的官方字幕，兩格都由你指定。
+採「雙軌自繪」——隱藏 Netflix 原生字幕，用自己的 overlay 畫兩行，位置與外觀一致。
 
-- 狀態：**M0 完成（資料路徑已實證）／M1 骨架完成（可載入、可建置、本機驗證通過）**
-- 目標平台：Chrome / Edge（MV3，`minimum_chrome_version: 111`）
+> 非 Netflix 官方或關聯產品。本擴充不繞過 DRM，只讀取你在播放頁本來就能選的字幕軌；使用風險自負。
 
-## 快速開始
+![雙軌字幕 overlay](docs/images/harness.png)
+
+*上圖為 `dev/` 的假 player harness（真 `<video>`＋stub player），不是 Netflix 畫面。*
+
+## 狀態
+
+- 版本 **0.1.0**，第一版準備中，尚未上架商店。
+- 支援 Chrome／Edge（MV3，`minimum_chrome_version: 111`）；Brave／Vivaldi 等 Chromium 系用同一份產物。Firefox／Safari 不支援。
+- 驗證狀態：`pnpm verify` 全綠（typecheck / 17 檔 96 tests / build / 16 項 bundle checks）；`pnpm e2e` 18/18。
+
+## 安裝（未封裝載入）
 
 ```bash
 pnpm install
-pnpm build                 # 產出 .output/chrome-mv3
+pnpm build                # 產出 .output/chrome-mv3
 ```
 
-載入：`chrome://extensions`（或 `edge://extensions`）→ 開發人員模式 → 載入未封裝 → 選 `.output/chrome-mv3`。
-到 Netflix 播放頁開始播放，右上角擴充圖示 → 選上排/下排語言。
+1. 開 `chrome://extensions`（或 `edge://extensions`）→ 開啟「開發人員模式」。
+2. 「載入未封裝項目」→ 選 `.output/chrome-mv3`。
+3. 開 Netflix 播放頁開始播放 → 工具列圖示 → 選上排／下排語言。
 
-## 開發指令
+## 使用
+
+1. **選軌**：「自動」＝上排帶入音軌語言、下排帶入介面語言，並優先讓兩格語言不同。也可在 popup 直接指定任一軌（含 CC／forced 標記）。
+2. **載入順序**：上排先顯示；下排還在抓／解析時，字幕上方會出現「字幕同步中…」，兩軌都就緒就消失。
+3. **換集**：以 `movieId` 判斷，換集自動重建，不用重新整理頁面。
+4. **圖形字幕**（`smpte:image`）：不渲染，會顯示「此軌為圖形字幕，暫不支援」，請改選另一軌。
+5. **原生字幕**：只在 overlay 真的有內容時以 CSS 隱藏，失敗自動還原；停用或移除擴充後原生字幕就回來。
+6. **每軌狀態**：popup 底部顯示「已載入 N 句／快取／載入中／取不到字幕網址／下載失敗」——回報問題時請附這一行。
+
+## 設定（popup）
+
+| 控制 | 說明 |
+|---|---|
+| 啟用 | 總開關 |
+| 上排／下排字幕 | 「自動」或指定軌；「互換」交換兩格 |
+| 重新載入字幕 | 丟掉目前 session、重抓兩軌並重建 overlay |
+| 上排／下排字級 | 各自獨立，50–200%。100% ＝ 上排播放器高 3.2%、下排 2.6% |
+| 行高 | 90–220%（預設 125%） |
+| 上排／下排字型 | 系統預設／Noto Sans TC／微軟正黑體／Noto Sans JP／Noto Serif TC／Arial |
+| 距離底部 | 整塊字幕離播放器底部 2–40%（預設 8%） |
+| 上排／下排位移 | 各自 ±3 秒，50ms 步進 |
+| 隱藏 Netflix 原生字幕 | 預設開；只在有字幕可畫時隱藏 |
+
+字幕檔內的硬換行（`<br/>`）會合併為空白，實際換行由寬度決定；兩行各自佔位，**其中一行消失時另一行不會位移**。
+
+## 已知限制
+
+- 圖形字幕（`smpte:image`）不渲染，只給提示。
+- 沒有「未解析就暫停播放」的保險：目前是上排先出、下排補上（即上方「字幕同步中…」）。
+- 字幕快取 6 MB／200 筆（位元組 LRU），不是無限。
+- 尚未支援：快捷鍵、全域字幕位移、Firefox／Safari。
+- Netflix 調整播放器或字幕協定時可能失效；失效時 popup 會顯示卡在哪一步，通常要等更新。
+
+## 隱私與權限
+
+- **只在本機處理**：字幕由 service worker 直接向 Netflix CDN 抓取，在瀏覽器內解析與繪製。不送到任何伺服器、沒有分析或遙測、沒有遠端程式碼（MV3 CSP 也不允許）。
+- **存了什麼**：設定在 `browser.storage.sync`（跟隨瀏覽器自身的同步）、解析後字幕在 `storage.local`，上限 6 MB。
+- **權限用途**：
+
+| 權限 | 為什麼 |
+|---|---|
+| `storage` | 存設定與字幕快取 |
+| `https://www.netflix.com/*` | 掛 overlay、讀播放器狀態、偵測換集 |
+| `https://*.nflxvideo.net/*`、`https://*.nflxso.net/*` | 抓字幕檔（頁面內 fetch 被 CORS／CSP 擋，改由 service worker 抓） |
+
+完整說明見 [PRIVACY.md](PRIVACY.md)。
+
+## 開發
+
+前置：Node ≥ 22、pnpm ≥ 10。`pnpm e2e` 另外需要本機 Edge（或設 `TT_BROWSER=<執行檔路徑>`）。
 
 | 指令 | 作用 |
 |---|---|
-| `pnpm dev` | WXT 開發模式（HMR） |
-| `pnpm test` | vitest（jsdom）：parser / cue index / resolver / pairing / settings / rpc |
-| `pnpm typecheck` | `wxt prepare` + `tsc --noEmit` |
+| `pnpm dev` | WXT 開發模式（HMR，會自動開瀏覽器） |
+| `pnpm build` | 產出 `.output/chrome-mv3`（可直接載入） |
 | `pnpm zip` | 產出上架用的 `.zip` |
-| `pnpm build:dev` | 打包 `dev/` 假 player harness |
-| `pnpm e2e` | Playwright（Edge headless）跑 harness 雙軌渲染 13 項 |
-| `pnpm check:extension` | 驗 `.output` 的 manifest 與 bundle（15 項） |
-| `pnpm verify` | 上面全部（gate） |
+| `pnpm typecheck` | `wxt prepare` + `tsc --noEmit` |
+| `pnpm test` | vitest（jsdom）：ttml／vtt／cues／walk／resolve／net／pairing／settings／rpc／text／summary／notice／fonts／overlay／cache-plan |
+| `pnpm build:dev` | 打包 `dev/` 假 player harness → `dev/harness.js` |
+| `pnpm e2e` | Playwright（Edge headless）跑 harness 18 項；**須先 `pnpm build:dev`** |
+| `pnpm check:extension` | 驗 `.output/chrome-mv3` 的 manifest 與 bundle（16 項） |
+| `pnpm verify` | gate：typecheck → test → build → check:extension（**不含 e2e／zip**） |
 
-## 建置與輸出
-
-`pnpm build` 產出的是**可以直接載入瀏覽器的資料夾**，不是單一檔案：
-
-```
-.output/
-├─ chrome-mv3/                  ← unpacked，載入用
-└─ twotrack-0.1.0-chrome.zip    ← pnpm zip 產生，上架用
-```
-
-**為什麼叫 `chrome-mv3`**：WXT 的輸出路徑規則是 `.output/<browser>-mv<manifestVersion>`，預設 `browser = chrome`、manifest = v3。Edge 是 Chromium，吃**同一份** MV3 產物，不需要另外建。
-
-| 指令 | 產物 | 用途 |
-|---|---|---|
-| `pnpm dev` | `.output/chrome-mv3-dev/`（HMR） | 開發，會自動開瀏覽器 |
-| `pnpm build` | `.output/chrome-mv3/` | 載入未封裝、驗收 |
-| `pnpm zip` | `.output/twotrack-<version>-chrome.zip` | Chrome Web Store／Edge Add-ons 上架 |
-| `pnpm build -- --analyze` | 同上 + `stats.html` | 看 bundle 組成與大小 |
-| `npx wxt build -b edge` | `.output/edge-mv3/` | 想分資料夾時用，內容與 chrome 相同 |
-| `npx wxt build -b firefox` | `.output/firefox-mv2/` | 目前**不支援**，見下 |
-
-版本號只有一個來源：`package.json` 的 `version`。WXT 會寫進 manifest，也用在 zip 檔名 —— 不要在 `wxt.config.ts` 另外手寫（先前就是因此出現 manifest 0.1.0、zip 0.0.0 的不一致）。
-
-想改輸出位置（例如 `dist/`）可在 `wxt.config.ts` 設 `outDir`，但沒有必要。
-
-**Firefox 為什麼不支援**：我們的 `netflix-main.content.ts` 用 `world: 'MAIN'`（Chromium 111+ 才有），Firefox 需要用 `injectScript()` 注入，是另一條路徑；目前只支援 Chromium 系（Chrome／Edge／Brave／Vivaldi）。
+輸出佈局、版本號規則、gate 為何是 Node 腳本、以及 `release.bat` → tag → CI 的發佈流程：見 [docs/build.md](docs/build.md)。
 
 ## 目錄
 
@@ -63,40 +98,25 @@ entrypoints/            # WXT 入口
   netflix-main.content.ts   MAIN world：只碰 window.netflix，回純資料
   netflix.content.ts        ISOLATED：overlay / 同步 / 設定 / 對話
   background.ts             SW：CDN 字幕 fetch（繞 CORS）
-  popup/                    兩格語言、樣式、位移
+  popup/                    兩格語言、樣式、位移、狀態
 src/lib/                # 純函式：無 chrome.*、可在 vitest 跑
-  ttml / vtt / cues / parse / walk / resolve / net / probe-core / overlay
-  pairing / settings / protocol / rpc
+  ttml / vtt / cues / parse / walk / resolve / net / probe-core / text
+  overlay / fonts / settings / pairing / protocol / rpc / notice / summary
+  cache-plan / types
 src/features/           # fetcher、cache（storage.local）
 dev/                    # 假 player harness（真 <video> + stub netflix）
 tests/lib/              # 單元測試（fixtures 在 dev/fixtures）
-spike/                  # M0 探針（歷史證據，M1 驗收後刪）
-docs/                   # 架構決策
+docs/                   # architecture.md（決策）、build.md（建置／發佈）、images/
+archive/                # 封存：spike（M0 探針）、ulw（M0/M1 計畫與 ledger）；不參與建置
+scripts/                # verify、check-extension、smoke、set-version
 ```
 
-## 樣式設定（popup）
+## 深入閱讀
 
-| 控制 | 說明 |
-|---|---|
-| 上排／下排字級 | 各自獨立，100% = 上排 3.2%、下排 2.6% 播放器高 |
-| 行高 | 90–220%（預設 125%） |
-| 上排／下排字型 | 系統／Noto Sans TC／微軟正黑體／Noto Sans JP／Noto Serif TC／Arial |
-| 距離底部 | 整個字幕區塊離播放器底部 % |
-| 上排／下排位移 | 各自 ±3 秒 |
-| 隱藏原生字幕 | 有字幕可畫時才隱藏，失敗會還原 |
+- [docs/architecture.md](docs/architecture.md) — 資料路徑（A→C→D 策略鏈）、渲染與同步、模組界線、已決議事項。
+- [docs/build.md](docs/build.md) — 輸出佈局、版本號單一來源、驗證範圍、發佈流程。
+- [Releases](https://github.com/GitBruced/TwoTrack/releases) — 各 tag 的 changelog 與 zip。
 
-字幕檔內的硬換行（`<br/>`）會合併為空白，實際換行由寬度決定；兩行各自佔位，**其中一行消失時另一行不會位移**。
+## 授權
 
-## 關鍵設計
-
-- **資料路徑**：Netflix 的 track 物件不帶 URL，必須「物件圖 C → 換軌 D」解析；已解析軌 4–17ms，需換軌的軌約 437ms。
-- **抓檔**：頁面 fetch 會被 CORS/CSP 擋，一律走 service worker（`host_permissions: *.nflxvideo.net, *.nflxso.net`）。
-- **渲染**：overlay 掛在播放器容器內（全螢幕可見），Shadow DOM 隔離樣式；時間源為 `video.currentTime`。
-- **換集**：以 `movieId` 為閘門，變更即重建 session；字幕快取 key = `movieId + trackId`。
-
-## 已知限制
-
-- 圖形字幕（`smpte:image`）**不渲染**，但會偵測並在字幕區下方顯示「此軌為圖形字幕，暫不支援」。
-- 尚未做「未解析時暫停 ≤500ms」的保險；目前是上排先顯示、下排補上（下方會顯示「字幕同步中…」）。
-- 快取：storage.local、位元組 LRU（6 MB / 200 筆），不是無限。
-- 快捷鍵、全域字幕位移、上架文件（隱私政策／listing）尚未做。
+[MIT](LICENSE) © 2026 Bruce Huang

@@ -1,6 +1,8 @@
 # TwoTrack 架構決策記錄
 
-> 本文件只記「已拍板」的決策與理由；未定案項目列在最後。實作細節以 `spike/` 的程式為準。
+> 本文件只記「已拍板」的決策、理由與現況。實作以 `src/`、`entrypoints/` 為準。
+> 建置／驗證／發佈見 [build.md](./build.md)；M0 探針封存在 `archive/spike/`（歷史證據，不參與建置與測試）。
+> 最後更新：2026-12（v0.1.0）。
 
 ## 1. 產品範圍
 
@@ -10,7 +12,7 @@
 | 核心功能 | 同時顯示兩軌字幕，**兩格都由使用者指定**（預設帶入：音軌語言 + 介面語言） |
 | 渲染 | **雙軌自繪**（原生字幕 CSS 隱藏但保留），不用「原生 + 疊加」 |
 | 分發 | 以 Chrome Web Store 上架為目標；Edge Add-ons 同一份產物 |
-| 換集處理 | 進片自動暫停，**硬上限 500ms**；機會式抓取優先，抓不到才啟用暫停 |
+| 換集處理 | 進片自動暫停，**硬上限 500ms**；機會式抓取優先，抓不到才啟用暫停。**未實作** — 現況是上排先出、下排補上並顯示「字幕同步中…」 |
 
 ## 2. 資料層：三段式 URL 解析
 
@@ -23,9 +25,9 @@ Netflix 2026 年中起把字幕 manifest 改走 MSL 加密（WASM 解密），�
 | C | 走訪播放器物件圖找 `[{trackId, urls:[{url}], profile}]` | 中 | 目前有效 |
 | D | `setTimedTextTrack(track)` 觸發解析 → 輪詢 C → 切回原軌 | 中 | 下載器實證可用 |
 
-`spike/src/resolve.ts` 依 A → C → D 順序嘗試，逾時回 `null`，並在 `finally` 還原原軌。
+`src/lib/resolve.ts` 依 A → C → D 順序嘗試，逾時回 `null`，並在 `finally` 還原原軌。
 
-**M0 實測（2026-12，Edge 156）**：A 恆不成立（track 物件無 downloadables）；C 對已解析軌 4–17ms；D 需 **437ms** 且會短暫改動原生字幕。頁面 fetch CDN 會 `TypeError: Failed to fetch`，因此抓檔一律走 isolated bridge → service worker（`host_permissions`: `*.nflxvideo.net`, `*.nflxso.net`）。
+**量測紀錄（M0 spike，2026-12，Edge 156）**：A 恆不成立（track 物件無 downloadables）；C 對已解析軌 4–17ms；D 需 **437ms** 且會短暫改動原生字幕。頁面 fetch CDN 會 `TypeError: Failed to fetch`，因此抓檔一律走 isolated bridge → service worker（`host_permissions`: `*.nflxvideo.net`, `*.nflxso.net`）。
 
 **格式優先序**：`webvtt-lssdh-ios8` > `dfxp-ls-sdh` > `imsc1.1` > `simplesdh`（VTT 最好解析）。
 
@@ -61,17 +63,20 @@ IDLE ──movieId 變更──▶ SESSION_UP ──機會式抓取（播前空�
 | 模組 | 職責 | 禁止 |
 |---|---|---|
 | MAIN world script | 碰 `window.netflix`，回傳純資料 | 不畫 UI、不碰 DOM |
-| content script（isolated） | overlay、同步、設定、快捷鍵 | 不直接摸 `window.netflix` |
-| background SW | 抓字幕檔（CORS 備援）、IndexedDB 快取、匯出 | 不持有播放狀態 |
+| content script（isolated） | overlay、同步、設定、popup 對話 | 不直接摸 `window.netflix` |
+| background SW | 抓字幕檔（繞 CORS，`tt-fetch`） | 不持有播放狀態、不做快取 |
+| `src/features/` | 抓檔編排、`storage.local` 快取 | 不依賴 `window.netflix` |
 | `lib/` | 純函式 parser / cue index / resolver | 不依賴擴充 API |
 
-## 6. 未定案（M1 前要決定）
+## 6. 已決議（原「未定案」，M1 前提出）
 
-1. 機會式抓取的觸發點：`canplay` 前後 vs. 第一次 `play` 事件。
-2. 「字幕同步中…」提示的 UI 形態（overlay 內文字 vs. 角落 toast）。
-3. 遠端設定（降級開關）要不要做——上架審查會問，但可先用「版本診斷 + 明確錯誤訊息」取代。
+1. 機會式抓取的觸發點 → **已決議**：播放前空窗先抓，抓不到就在播放中補（單軌先行）。
+2. 「字幕同步中…」提示的 UI 形態 → **已決議**：overlay 上方一行小字，絕對定位不佔位（`src/lib/notice.ts`）。
+3. 遠端設定（降級開關） → **已決議**：不做，改用明確的 slot 狀態與錯誤訊息。
 
-## 7. M1 實作現況（WXT）
+仍待決：進片暫停 ≤500ms 要不要做（見 §1 標「未實作」那一列）。
+
+## 7. 實作現況（WXT，v0.1.0）
 
 | 入口 | 執行環境 | 職責 |
 |---|---|---|
@@ -83,7 +88,7 @@ IDLE ──movieId 變更──▶ SESSION_UP ──機會式抓取（播前空�
 - 訊息：`window.postMessage`（MAIN ↔ ISOLATED，`location.origin`）、`browser.runtime.sendMessage`（ISOLATED ↔ SW）。
 - 選軌：`chooseSlots()` — 儲存值優先，其次音軌語言（上）與介面語言（下），且**兩格語言不同**優先。
 - 啟動順序：上排先載入並開始渲染，下排接著載入（單軌先行）。
-- 快取：`storage.local`，key `cues:v1:<movieId>:<trackId>`，索引上限 60 筆。
+- 快取：`storage.local`，key `cues:v1:<movieId>:<trackId>`，索引上限 **200 筆／6 MB**（`src/features/cache.ts`），淘汰由 `planCache()` 純函式決定。
 - 原生字幕：overlay 有內容時注入 `[class*="player-timedtext"]{display:none!important}`，失敗即還原。
 
 ### M2 追加
@@ -94,7 +99,7 @@ IDLE ──movieId 變更──▶ SESSION_UP ──機會式抓取（播前空�
 - **快取**：`planCache()` 純函式決定淘汰（預設 6 MB / 200 筆），`storage.local` 寫入失敗時整批清空後重試一次。
 - **渲染**：video 元素與 hide-native `<style>` 都只建立/查詢一次；cue 文字以 `start:count` 為 key 快取，不每幀 `joinCues`。
 
-### 樣式（v0.2.0）
+### 樣式（v0.1.0 定案）
 
 - 每個 slot 獨立：`--tt-top-scale` / `--tt-bottom-scale`、`--tt-font-top` / `--tt-font-bottom`；共用 `--tt-line`、`--tt-bottom`。
 - 字型以白名單 key（`src/lib/fonts.ts`）儲存，CSS 只吃解析後的 stack，避免把任意字串塞進 style。
