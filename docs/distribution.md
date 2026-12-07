@@ -160,7 +160,17 @@ Cache-Control: max-age=600
 錯誤  ExtensionInstallForcelist[0] 時發生錯誤：無效的延伸模組識別碼。
 ```
 
-`[BLOCKED]` 是 Edge 對「非 Store 來源」的標記，後面的「無效 ID」是它的下游錯誤——不是值寫錯。官方條文：
+`[BLOCKED]` 是 Edge 對「非 Store 來源」的標記，後面的「無效 ID」是它的下游錯誤——不是值寫錯。
+
+**連「使用者自己點連結安裝」也不行。** 再測 `ExtensionInstallSources`（`https://gitbruced.github.io/*`）+ `ExtensionInstallAllowlist`（該 ID）兩條放行政策，重開 Edge 後點 `.crx` 連結，得到：
+
+```
+套件無效: [CRX_REQUIRED_PROOF_MISSING]。
+```
+
+proof 是商店用自己的金鑰對 CRX 加的簽章，自簽 CRX 永遠沒有；政策只能放寬「來源與 ID 允不允許」，放不寬 proof。拖放 `.crx` 走的是同一道檢查。
+
+官方條文：
 
 - Edge：[For Windows instances not joined to Active Directory, forced installation is limited to apps and extensions listed in the Microsoft Edge Add-ons website.](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/extensioninstallforcelist)
 - Chrome：只有 AD join／Entra join／**Chrome Enterprise Core 註冊** 三者之一才允許 off-store 強制安裝。
