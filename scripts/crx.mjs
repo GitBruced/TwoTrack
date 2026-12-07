@@ -146,6 +146,28 @@ function release() {
 `);
 
   const policyEntry = `${id};${updateUrl}`;
+
+  // The install link must be clicked FROM a page inside the allowed install
+  // source: pasting the .crx URL has no referrer, which always fails with
+  // CRX_REQUIRED_PROOF_MISSING (see docs/distribution.md).
+  writeFileSync(join(RELEASE_DIR, 'install.html'), `<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<title>TwoTrack ${version}</title>
+<style>
+  body { font: 16px/1.7 system-ui, sans-serif; max-width: 42rem; margin: 4rem auto; padding: 0 1rem; }
+  code { background: #0001; padding: .1em .3em; border-radius: .2em; }
+  .btn { display: inline-block; padding: .7rem 1.4rem; background: #0b57d0; color: #fff;
+         border-radius: .4rem; text-decoration: none; font-weight: 600; }
+  .muted { color: #666; font-size: .9rem; }
+</style>
+<h1>TwoTrack ${version}</h1>
+<p>先套用政策檔（<code>policy-chrome.reg</code> / <code>policy-edge.reg</code>），重新載入原則，再按下面的按鈕。</p>
+<p><a class="btn" href="${crxName}">安裝 TwoTrack ${version}</a></p>
+<p class="muted">直接貼上 .crx 網址沒有 referrer，會被 CRX_REQUIRED_PROOF_MISSING 擋掉，一定要從這一頁點。</p>
+<p><a href="update.xml">update.xml</a> · <a href="policy-chrome.reg">Chrome 政策</a> · <a href="policy-edge.reg">Edge 政策</a></p>
+</html>
+`);
   for (const [browser, key] of [
     ['chrome', 'Google\\Chrome'],
     ['edge', 'Microsoft\\Edge'],
