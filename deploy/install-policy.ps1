@@ -19,6 +19,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# PowerShell switches take a single dash: `--Browser Edge` binds "--Browser" to
+# -BaseUrl and then dies with a confusing DNS error. Fail loudly instead.
+if ($BaseUrl -notmatch '^https?://') {
+  throw "-BaseUrl '$BaseUrl' is not a URL. Switches use one dash, e.g. -Browser Edge"
+}
 $base = $BaseUrl.TrimEnd('/')
 $updateUrl = "$base/update.xml"
 
