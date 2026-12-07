@@ -149,6 +149,35 @@ Cache-Control: max-age=600
 | Cloudflare Pages | `https://<project>.pages.dev` | 需要產物裡的 `_headers` 指定 MIME（已在 `release/` 內） |
 | Tailscale Serve | `https://home.degu-likert.ts.net/twotrack` | 只有 tailnet 內且節點在線時才更新 |
 
+## Windows 的硬限制（實測結果）
+
+**個人機（未 join domain）不能用政策強制安裝非 Store 擴充。** 2026-12-07 在 Edge 158（Windows 11，未加入網域）實測，`edge://policy` 對正確設定的值顯示：
+
+```
+值    ["[BLOCKED]nfgn...;https://gitbruced.github.io/TwoTrack/update.xml"]
+狀態  錯誤, 警告
+警告  此裝置不受您的組織管理。因此其僅能安裝在 Microsoft Store 裝載的擴充功能中。
+錯誤  ExtensionInstallForcelist[0] 時發生錯誤：無效的延伸模組識別碼。
+```
+
+`[BLOCKED]` 是 Edge 對「非 Store 來源」的標記，後面的「無效 ID」是它的下游錯誤——不是值寫錯。官方條文：
+
+- Edge：[For Windows instances not joined to Active Directory, forced installation is limited to apps and extensions listed in the Microsoft Edge Add-ons website.](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/extensioninstallforcelist)
+- Chrome：只有 AD join／Entra join／**Chrome Enterprise Core 註冊** 三者之一才允許 off-store 強制安裝。
+
+因此這條通道的適用範圍是「已受管理的機器」；個人機的替代路線：
+
+| 路線 | 說明 |
+|---|---|
+| 載入未封裝 | 一定可用，但無自動更新、每次啟動有開發人員模式提示 |
+| Chrome + Chrome Enterprise Core（免費註冊，Cloud Identity） | 官方明列的例外，讓瀏覽器變 managed 後可強制安裝；**未實測** |
+| Edge Add-ons／Chrome Web Store 上架 | 免費（Edge）、$5（Chrome），走商店就不是 off-store |
+
+其他兩個實作細節（都已在程式裡）：
+
+- forcelist 的**值名稱必須是數字**（`1`、`2`、…）。用 extension ID 當名稱會被忽略，`edge://policy` 顯示成空清單 `[]`。
+- `scripts/crx.mjs` 產生的 `policy-*.reg` 與 `deploy/install-policy.ps1` 都會挑最小的空數字索引，並清掉非數字的殘留。
+
 ## 已知成本／限制
 
 - **ID 變更一次**：這個 commit 之後 manifest 帶 `key`，先前「載入未封裝」的實例（路徑 hash ID）要移除重載，`chrome.storage` 設定會重置一次。

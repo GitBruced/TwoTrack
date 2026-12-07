@@ -150,10 +150,11 @@ function release() {
     ['chrome', 'Google\\Chrome'],
     ['edge', 'Microsoft\\Edge'],
   ]) {
+    // Value name must be numeric: registry list policies ignore anything else.
     writeFileSync(join(RELEASE_DIR, `policy-${browser}.reg`), `Windows Registry Editor Version 5.00
 
 [HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\${key}\\ExtensionInstallForcelist]
-"${id}"="${policyEntry}"
+"1"="${policyEntry}"
 `);
   }
 

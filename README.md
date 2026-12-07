@@ -16,9 +16,11 @@ Netflix 網頁版的**雙軌字幕**擴充：同時顯示兩種語言的官方�
 - 驗證狀態：`pnpm verify` 全綠（typecheck / 17 檔 96 tests / build / 16 項 bundle checks）；`pnpm e2e` 18/18。
 - 自架通道：`https://gitbruced.github.io/TwoTrack/`（自簽 CRX + 企業政策；push `v*` tag 後由 `.github/workflows/crx.yml` 自動部署）。
 
-## 安裝（企業政策，會自動更新）
+## 安裝（企業政策，僅限受管理的機器）
 
-不用開發人員模式，Chrome／Edge 自己更新；代價是瀏覽器會顯示「受你的組織管理」。需**系統管理員** PowerShell：
+> **個人 Windows 機不適用**：未 join AD／Entra（Chrome：未註冊 Chrome Enterprise Core）時，Edge／Chrome 只允許安裝商店來源的擴充，政策會被標成 `[BLOCKED]`。實測與條文見 [docs/distribution.md](docs/distribution.md#windows-的硬限制實測結果)。
+
+適用於已受管理的機器。不用開發人員模式，瀏覽器自己更新；代價是會顯示「受你的組織管理」。需**系統管理員** PowerShell：
 
 ```powershell
 .\deploy\install-policy.ps1 -Browser Both    # Chrome + Edge（只裝 Chrome 就省略）

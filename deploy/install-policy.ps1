@@ -40,6 +40,17 @@ function Get-OurValues($key) {
     Select-Object -ExpandProperty Name)
 }
 
+# List policies on Windows only honour numeric value names ("1", "2", ...); the
+# lowest free index wins. A value named after the extension ID is ignored.
+function Get-NextIndex($key) {
+  if (-not (Test-Path $key)) { return '1' }
+  $used = @((Get-ItemProperty -Path $key).PSObject.Properties |
+    Where-Object { $_.Name -match '^\d+$' } | ForEach-Object { [int]$_.Name })
+  $i = 1
+  while ($used -contains $i) { $i++ }
+  return "$i"
+}
+
 if ($Remove) {
   foreach ($key in $keys) {
     $names = Get-OurValues $key
@@ -62,12 +73,18 @@ Write-Host "extension id: $appId"
 
 foreach ($key in $keys) {
   New-Item -Path $key -Force | Out-Null
-  # Drop stale entries for this channel (e.g. an older ID after a key rotation).
-  foreach ($name in (Get-OurValues $key)) {
-    if ($name -ne $appId) { Remove-ItemProperty -Path $key -Name $name }
+  # Numeric names only: purge non-numeric leftovers (and duplicates), then reuse
+  # our own index or take the next free one.
+  $ours = @(Get-OurValues $key)
+  foreach ($name in @($ours | Where-Object { $_ -notmatch '^\d+$' })) {
+    Remove-ItemProperty -Path $key -Name $name
   }
-  Set-ItemProperty -Path $key -Name $appId -Value "$appId;$updateUrl" -Type String
-  Write-Host "force-installed $appId -> $key"
+  $numeric = @($ours | Where-Object { $_ -match '^\d+$' })
+  foreach ($name in ($numeric | Select-Object -Skip 1)) { Remove-ItemProperty -Path $key -Name $name }
+
+  $target = if ($numeric) { $numeric[0] } else { Get-NextIndex $key }
+  Set-ItemProperty -Path $key -Name $target -Value "$appId;$updateUrl" -Type String
+  Write-Host "force-installed $appId -> $key (value $target)"
 }
 
 Write-Host "`nRestart the browser, then check chrome://policy or edge://policy."
