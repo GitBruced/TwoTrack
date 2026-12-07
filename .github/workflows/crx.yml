@@ -57,12 +57,12 @@ jobs:
           path: release
           if-no-files-found: error
 
-  deploy:
+  # Split out of `deploy`: upload-pages-artifact finalizes the artifact
+  # asynchronously, and deploy-pages inside the same job raced it
+  # ("Fetching artifact metadata failed"). A job boundary is the fix.
+  site:
     needs: pack
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -73,5 +73,12 @@ jobs:
         with:
           path: release
 
+  deploy:
+    needs: site
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
