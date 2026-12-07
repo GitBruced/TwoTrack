@@ -1,0 +1,77 @@
+name: CRX channel
+
+# Publishes the self-signed CRX + update.xml to GitHub Pages so a force-installed
+# Chrome/Edge copy updates itself without the Web Store. Design and caveats:
+# docs/distribution.md. The signing key lives in the TT_CRX_KEY secret.
+on:
+  push:
+    tags: "v*"
+  workflow_dispatch:
+
+concurrency:
+  group: crx-pages
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  pack:
+    # windows-latest ships Google Chrome, which is the signer: `chrome --pack-extension`
+    # keeps packing identical to what `pnpm crx:release` does on the dev machine.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Write signing key
+        shell: pwsh
+        run: |
+          $key = "${{ secrets.TT_CRX_KEY }}"
+          if (-not $key) { throw 'secret TT_CRX_KEY is empty — paste the contents of twotrack.pem into it' }
+          $path = Join-Path $env:RUNNER_TEMP 'twotrack.pem'
+          Set-Content -Path $path -Value $key -NoNewline
+          "TT_KEY_PATH=$path" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Build, sign, emit update.xml
+        shell: pwsh
+        run: |
+          $base = "${{ vars.CRX_BASE_URL || format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}"
+          node scripts/crx.mjs release --base-url $base
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crx-site
+          path: release
+          if-no-files-found: error
+
+  deploy:
+    needs: pack
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: crx-site
+          path: release
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: release
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

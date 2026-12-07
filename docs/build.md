@@ -61,11 +61,12 @@ push tag 後由 `.github/workflows/release.yml` 接手（Node 22、pnpm 10）：
 
 ### 不上架商店：自架 CRX 通道
 
-另一條獨立管道：自簽 CRX + 企業政策 + 自架 update server（免審查、免開發人員模式、可自動更新）。設計、金鑰與風險邊界見 [distribution.md](./distribution.md)。
+另一條獨立管道：自簽 CRX + 企業政策 + GitHub Pages 當 update server（免審查、免開發人員模式、可自動更新）。設計、金鑰與風險邊界見 [distribution.md](./distribution.md)。
 
 ```bash
-pnpm crx:release -- --base-url https://<host>   # → release/：crx、update.xml、政策安裝腳本
+release.bat 0.1.1     # 照舊打 tag；v* 另會觸發 .github/workflows/crx.yml 部署 Pages
+pnpm crx:release -- --base-url https://gitbruced.github.io/TwoTrack   # 本機預覽 release/
 ```
 
-它不經 `release.bat`、不打 tag，產物也不上 GitHub Release。
+產物在 `release/`，不上 GitHub Release；商店的 zip 流程不受影響。
 

@@ -14,8 +14,22 @@ Netflix 網頁版的**雙軌字幕**擴充：同時顯示兩種語言的官方�
 - 版本 **0.1.0**，第一版準備中，尚未上架商店。
 - 支援 Chrome／Edge（MV3，`minimum_chrome_version: 111`）；Brave／Vivaldi 等 Chromium 系用同一份產物。Firefox／Safari 不支援。
 - 驗證狀態：`pnpm verify` 全綠（typecheck / 17 檔 96 tests / build / 16 項 bundle checks）；`pnpm e2e` 18/18。
+- 自架通道：`https://gitbruced.github.io/TwoTrack/`（自簽 CRX + 企業政策；push `v*` tag 後由 `.github/workflows/crx.yml` 自動部署）。
 
-## 安裝（未封裝載入）
+## 安裝（企業政策，會自動更新）
+
+不用開發人員模式，Chrome／Edge 自己更新；代價是瀏覽器會顯示「受你的組織管理」。需**系統管理員** PowerShell：
+
+```powershell
+.\deploy\install-policy.ps1 -Browser Both    # Chrome + Edge（只裝 Chrome 就省略）
+.\deploy\install-policy.ps1 -Remove -Browser Both   # 卸載：政策移除，擴充隨即被移除
+```
+
+腳本讀 `https://gitbruced.github.io/TwoTrack/update.xml` 取得目前 ID 與版本，再寫入 `ExtensionInstallForcelist`；離線可改用 release 產物裡的 `policy-chrome.reg` / `policy-edge.reg`（雙擊即可）。安裝後到 `chrome://policy` 確認狀態、`chrome://extensions` 確認 ID 為 `nfgnnjgmnoagnhpkefleemaepikefcmn`。
+
+設計、金鑰保管、MIME 風險與退路：[docs/distribution.md](docs/distribution.md)。
+
+## 安裝（未封裝載入，開發用）
 
 ```bash
 pnpm install
@@ -87,6 +101,8 @@ pnpm build                # 產出 .output/chrome-mv3
 | `pnpm build:dev` | 打包 `dev/` 假 player harness → `dev/harness.js` |
 | `pnpm e2e` | Playwright（Edge headless）跑 harness 18 項；**須先 `pnpm build:dev`** |
 | `pnpm check:extension` | 驗 `.output/chrome-mv3` 的 manifest 與 bundle（16 項） |
+| `pnpm crx:keygen` | 產生簽章金鑰（一次性；已存在會拒絕，`--force` 等於換 ID） |
+| `pnpm crx:release -- --base-url <url>` | 自簽 CRX → `release/`（crx、update.xml、policy-*.reg） |
 | `pnpm verify` | gate：typecheck → test → build → check:extension（**不含 e2e／zip**） |
 
 輸出佈局、版本號規則、gate 為何是 Node 腳本、以及 `release.bat` → tag → CI 的發佈流程：見 [docs/build.md](docs/build.md)。
@@ -106,15 +122,17 @@ src/lib/                # 純函式：無 chrome.*、可在 vitest 跑
 src/features/           # fetcher、cache（storage.local）
 dev/                    # 假 player harness（真 <video> + stub netflix）
 tests/lib/              # 單元測試（fixtures 在 dev/fixtures）
-docs/                   # architecture.md（決策）、build.md（建置／發佈）、images/
+docs/                   # architecture.md（決策）、build.md（建置／發佈）、distribution.md（自架 CRX）、images/
+deploy/                 # install-policy.ps1：企業政策安裝／卸載（Chrome、Edge）
 archive/                # 封存：spike（M0 探針）、ulw（M0/M1 計畫與 ledger）；不參與建置
-scripts/                # verify、check-extension、smoke、set-version
+scripts/                # verify、check-extension、set-version、crx（自簽打包）
 ```
 
 ## 深入閱讀
 
 - [docs/architecture.md](docs/architecture.md) — 資料路徑（A→C→D 策略鏈）、渲染與同步、模組界線、已決議事項。
 - [docs/build.md](docs/build.md) — 輸出佈局、版本號單一來源、驗證範圍、發佈流程。
+- [docs/distribution.md](docs/distribution.md) — 自架 CRX 通道：簽章金鑰、update.xml、企業政策、MIME 風險與退路。
 - [Releases](https://github.com/GitBruced/TwoTrack/releases) — 各 tag 的 changelog 與 zip。
 
 ## 授權
