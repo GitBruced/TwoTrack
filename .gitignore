@@ -5,3 +5,7 @@ dist/
 .output/
 .wxt/
 dev/harness.js
+
+# self-hosted CRX channel (scripts/crx.mjs, docs/distribution.md)
+*.pem
+release/

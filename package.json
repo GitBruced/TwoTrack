@@ -24,6 +24,8 @@
     "build:dev": "node dev/build.mjs",
     "e2e": "node dev/e2e.mjs",
     "check:extension": "node scripts/check-extension.mjs",
+    "crx:keygen": "node scripts/crx.mjs keygen",
+    "crx:release": "node scripts/crx.mjs release",
     "verify": "node scripts/verify.mjs"
   },
   "devDependencies": {

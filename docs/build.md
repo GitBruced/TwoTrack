@@ -58,3 +58,14 @@ release.bat 0.1.0   # 或省略參數，由 git-cliff 依 conventional commits �
 `release.bat` 依序：改 `package.json` 版本 → build + zip → git-cliff 產生 CHANGELOG → commit → 打 `v*` tag → push。
 
 push tag 後由 `.github/workflows/release.yml` 接手（Node 22、pnpm 10）：`pnpm build && pnpm zip`，再用 git-cliff 從 tag 歷史產生 release notes，`gh release create` 附上 `.output/twotrack-*-chrome.zip`。不需要手動 dispatch —— tag 就是觸發點。
+
+### 不上架商店：自架 CRX 通道
+
+另一條獨立管道：自簽 CRX + 企業政策 + 自架 update server（免審查、免開發人員模式、可自動更新）。設計、金鑰與風險邊界見 [distribution.md](./distribution.md)。
+
+```bash
+pnpm crx:release -- --base-url https://<host>   # → release/：crx、update.xml、政策安裝腳本
+```
+
+它不經 `release.bat`、不打 tag，產物也不上 GitHub Release。
+
