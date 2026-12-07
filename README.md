@@ -14,22 +14,25 @@ Netflix 網頁版的**雙軌字幕**擴充：同時顯示兩種語言的官方�
 - 版本 **0.1.0**，第一版準備中，尚未上架商店。
 - 支援 Chrome／Edge（MV3，`minimum_chrome_version: 111`）；Brave／Vivaldi 等 Chromium 系用同一份產物。Firefox／Safari 不支援。
 - 驗證狀態：`pnpm verify` 全綠（typecheck / 17 檔 96 tests / build / 16 項 bundle checks）；`pnpm e2e` 18/18。
-- 自架通道：`https://gitbruced.github.io/TwoTrack/`（自簽 CRX + 企業政策；push `v*` tag 後由 `.github/workflows/crx.yml` 自動部署）。
+- 自架通道：`https://gitbruced.github.io/TwoTrack/`（自簽 CRX + 政策放行，push `v*` tag 後由 `.github/workflows/crx.yml` 自動部署）。
 
-## 安裝（企業政策，僅限受管理的機器）
+## 安裝（政策放行 + 點連結，可自動更新）
 
-> **個人 Windows 機不適用**：未 join AD／Entra（Chrome：未註冊 Chrome Enterprise Core）時，Edge／Chrome 只允許安裝商店來源的擴充，政策會被標成 `[BLOCKED]`。實測與條文見 [docs/distribution.md](docs/distribution.md#windows-的硬限制實測結果)。
-
-適用於已受管理的機器。不用開發人員模式，瀏覽器自己更新；代價是會顯示「受你的組織管理」。需**系統管理員** PowerShell：
+個人 Windows 機可用（Edge 158 實測）：寫入兩條放行政策，之後從安裝頁點一下就裝好，版本更新自動進行。需**系統管理員** PowerShell：
 
 ```powershell
-.\deploy\install-policy.ps1 -Browser Both    # Chrome + Edge（只裝 Chrome 就省略）
-.\deploy\install-policy.ps1 -Remove -Browser Both   # 卸載：政策移除，擴充隨即被移除
+.\deploy\install-policy.ps1 -Browser Both        # 寫入 Sources + Allowlist
 ```
 
-腳本讀 `https://gitbruced.github.io/TwoTrack/update.xml` 取得目前 ID 與版本，再寫入 `ExtensionInstallForcelist`；離線可改用 release 產物裡的 `policy-chrome.reg` / `policy-edge.reg`（雙擊即可）。安裝後到 `chrome://policy` 確認狀態、`chrome://extensions` 確認 ID 為 `nfgnnjgmnoagnhpkefleemaepikefcmn`。
+1. 重啟瀏覽器，`chrome://policy`／`edge://policy` 確認 `ExtensionInstallSources`、`ExtensionInstallAllowlist` 都是 OK。
+2. 開 <https://gitbruced.github.io/TwoTrack/install.html> 按「安裝」→ 接受提示。
+3. 完成；之後發新版會自己更新，不用再點。
 
-設計、金鑰保管、MIME 風險與退路：[docs/distribution.md](docs/distribution.md)。
+> 一定要從那一頁點連結：直接貼上 `.crx` 網址沒有 referrer，會被 `CRX_REQUIRED_PROOF_MISSING` 擋掉。
+
+卸載：`.\deploy\install-policy.ps1 -Remove -Browser Both`（政策移除後擴充會被停用，再到擴充頁移除）。
+
+受管理的機群（AD／Entra join，或 Chrome 已註冊 Chrome Enterprise Core）可改用 `-Mode Force` 靜默安裝；設計、金鑰與實測紀錄見 [docs/distribution.md](docs/distribution.md)。
 
 ## 安裝（未封裝載入，開發用）
 

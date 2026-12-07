@@ -149,44 +149,32 @@ Cache-Control: max-age=600
 | Cloudflare Pages | `https://<project>.pages.dev` | 需要產物裡的 `_headers` 指定 MIME（已在 `release/` 內） |
 | Tailscale Serve | `https://home.degu-likert.ts.net/twotrack` | 只有 tailnet 內且節點在線時才更新 |
 
-## Windows 的硬限制（實測結果）
+## Windows 實測結論（Edge 158，個人機，2026-12）
 
-**個人機（未 join domain）不能用政策強制安裝非 Store 擴充。** 2026-12-07 在 Edge 158（Windows 11，未加入網域）實測，`edge://policy` 對正確設定的值顯示：
-
-```
-值    ["[BLOCKED]nfgn...;https://gitbruced.github.io/TwoTrack/update.xml"]
-狀態  錯誤, 警告
-警告  此裝置不受您的組織管理。因此其僅能安裝在 Microsoft Store 裝載的擴充功能中。
-錯誤  ExtensionInstallForcelist[0] 時發生錯誤：無效的延伸模組識別碼。
-```
-
-`[BLOCKED]` 是 Edge 對「非 Store 來源」的標記，後面的「無效 ID」是它的下游錯誤——不是值寫錯。
-
-**連「使用者自己點連結安裝」也不行。** 再測 `ExtensionInstallSources`（`https://gitbruced.github.io/*`）+ `ExtensionInstallAllowlist`（該 ID）兩條放行政策，重開 Edge 後點 `.crx` 連結，得到：
-
-```
-套件無效: [CRX_REQUIRED_PROOF_MISSING]。
-```
-
-proof 是商店用自己的金鑰對 CRX 加的簽章，自簽 CRX 永遠沒有；政策只能放寬「來源與 ID 允不允許」，放不寬 proof。拖放 `.crx` 走的是同一道檢查。
-
-官方條文：
-
-- Edge：[For Windows instances not joined to Active Directory, forced installation is limited to apps and extensions listed in the Microsoft Edge Add-ons website.](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/extensioninstallforcelist)
-- Chrome：只有 AD join／Entra join／**Chrome Enterprise Core 註冊** 三者之一才允許 off-store 強制安裝。
-
-因此這條通道的適用範圍是「已受管理的機器」；個人機的替代路線：
-
-| 路線 | 說明 |
+| 做法 | 結果 |
 |---|---|
-| 載入未封裝 | 一定可用，但無自動更新、每次啟動有開發人員模式提示 |
-| Chrome + Chrome Enterprise Core（免費註冊，Cloud Identity） | 官方明列的例外，讓瀏覽器變 managed 後可強制安裝；**未實測** |
-| Edge Add-ons／Chrome Web Store 上架 | 免費（Edge）、$5（Chrome），走商店就不是 off-store |
+| `ExtensionInstallForcelist`（強制安裝） | ✗ `[BLOCKED]`：未 join AD／Entra 的機器只允許商店來源 |
+| 網址列貼上 `.crx` | ✗ `CRX_REQUIRED_PROOF_MISSING`：貼網址沒有 referrer |
+| **從允許來源的頁面點連結安裝**（`ExtensionInstallSources` + `ExtensionInstallAllowlist`） | **✓ 成功**：裝好可用，之後版本更新走 `update_url` |
 
-其他兩個實作細節（都已在程式裡）：
+**關鍵是 referrer。** `ExtensionInstallSources` 比對的是「觸發安裝那一頁的 origin」，不是 CRX 的來源；所以 `release/install.html` 上放了一顆真正的 `<a href>`，必須從那一頁點。Chrome DevRel 在 chromium-extensions 的原話：*"we are checking the origin that triggered the install, not the origin you are installing from"*。
 
-- forcelist 的**值名稱必須是數字**（`1`、`2`、…）。用 extension ID 當名稱會被忽略，`edge://policy` 顯示成空清單 `[]`。
-- `scripts/crx.mjs` 產生的 `policy-*.reg` 與 `deploy/install-policy.ps1` 都會挑最小的空數字索引，並清掉非數字的殘留。
+流程（個人機）：
+
+1. `deploy/install-policy.ps1 -Browser Edge`（預設 `-Mode Click`），或雙擊 `policy-edge.reg`
+2. 重啟瀏覽器 → `edge://policy` 確認 `ExtensionInstallSources`、`ExtensionInstallAllowlist` 都 OK
+3. 開 `<BaseUrl>/install.html` → 按「安裝」→ 出現新增擴充功能提示 → 完成
+4. 之後的版本更新不用再點，瀏覽器自己走 `update_url`
+
+`-Mode Force`（forcelist）留給受管理裝置：AD／Entra join，或 Chrome 註冊 Chrome Enterprise Core。個人機用 Force 只會得到 `[BLOCKED]` 與「此裝置不受您的組織管理」錯誤列。
+
+實作細節（都已在程式裡）：
+
+- 清單政策的**值名稱必須是數字**（`1`、`2`、…）。用 extension ID 當名稱會被忽略，`edge://policy` 顯示成空清單 `[]`。
+- 來源樣式用 `https://gitbruced.github.io/TwoTrack/*`（比整站更窄）；頁面與 CRX 都在同一路徑下。
+- `scripts/crx.mjs` 產生 `policy-*.reg`（Sources + Allowlist）與 `install.html`；`deploy/install-policy.ps1` 的 `-Remove` 三條政策一起清。
+
+參考討論：[chromium-extensions 討論串](https://groups.google.com/a/chromium.org/g/chromium-extensions/c/hx00nL6tA10)（referrer 規則）、[jfagerberg](https://jfagerberg.me/blog/2022-06-21-self-host-chrome-extension)、[Plasmo 源碼分析](https://www.plasmo.com/blog/posts/crx-required-proof-missing)。
 
 ## 已知成本／限制
 

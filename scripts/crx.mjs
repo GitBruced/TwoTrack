@@ -145,8 +145,6 @@ function release() {
   Cache-Control: max-age=60
 `);
 
-  const policyEntry = `${id};${updateUrl}`;
-
   // The install link must be clicked FROM a page inside the allowed install
   // source: pasting the .crx URL has no referrer, which always fails with
   // CRX_REQUIRED_PROOF_MISSING (see docs/distribution.md).
@@ -172,11 +170,17 @@ function release() {
     ['chrome', 'Google\\Chrome'],
     ['edge', 'Microsoft\\Edge'],
   ]) {
-    // Value name must be numeric: registry list policies ignore anything else.
+    // Click-install policies: Sources + Allowlist. Works on an unmanaged PC once
+    // the link is clicked from a page on the allowed origin (install.html).
+    // Forcelist is deliberately absent - it is [BLOCKED] outside managed devices.
+    // Value names must be numeric: registry list policies ignore anything else.
     writeFileSync(join(RELEASE_DIR, `policy-${browser}.reg`), `Windows Registry Editor Version 5.00
 
-[HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\${key}\\ExtensionInstallForcelist]
-"1"="${policyEntry}"
+[HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\${key}\\ExtensionInstallSources]
+"1"="${baseUrl}/*"
+
+[HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\${key}\\ExtensionInstallAllowlist]
+"1"="${id}"
 `);
   }
 

@@ -1,20 +1,29 @@
 #Requires -RunAsAdministrator
 <#
-  Installs (or removes) the TwoTrack force-install policy for Chrome and/or Edge.
+  Two ways to get a self-hosted CRX into Chrome/Edge on Windows.
 
-  The extension ID is read from the deployed update.xml, so this script can never
-  drift from what the hosting actually serves — no ID hardcoded here. Removing is
-  also ID-free: it deletes every forcelist entry pointing at the same update URL,
-  including leftovers from a rotated signing key.
+    -Mode Click (default)
+      Writes ExtensionInstallSources + ExtensionInstallAllowlist; the user then
+      installs by clicking the link on <BaseUrl>/install.html. Works on an
+      unmanaged (personal) machine - verified on Edge 158, 2026-12.
+
+    -Mode Force
+      Writes ExtensionInstallForcelist: silent install + auto-update, but only on
+      MANAGED devices (AD/Entra-joined, or Chrome enrolled in Chrome Enterprise
+      Core). On a personal PC the browser marks the entry [BLOCKED].
+
+  Either way the extension keeps itself updated through the update_url baked into
+  the CRX manifest, so both modes end at the same update channel.
 
   Examples:
-    .\install-policy.ps1                          # Chrome only, default base URL
-    .\install-policy.ps1 -Browser Both            # Chrome + Edge
-    .\install-policy.ps1 -Remove -Browser Both    # uninstall (browser drops it)
+    .\install-policy.ps1 -Browser Edge                  # click-install on Edge
+    .\install-policy.ps1 -Browser Both -Mode Force      # silent (managed only)
+    .\install-policy.ps1 -Remove -Browser Both          # drop all of our entries
 #>
 param(
   [string]$BaseUrl = 'https://gitbruced.github.io/TwoTrack',
   [ValidateSet('Chrome', 'Edge', 'Both')][string]$Browser = 'Chrome',
+  [ValidateSet('Click', 'Force')][string]$Mode = 'Click',
   [switch]$Remove
 )
 
@@ -27,41 +36,50 @@ if ($BaseUrl -notmatch '^https?://') {
 $base = $BaseUrl.TrimEnd('/')
 $updateUrl = "$base/update.xml"
 
-$keys = @()
-if ($Browser -in @('Chrome', 'Both')) { $keys += 'HKLM:\SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist' }
-if ($Browser -in @('Edge', 'Both')) { $keys += 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\ExtensionInstallForcelist' }
+$sourcePattern = "$base/*"
 
-# Every value that points at this update URL, whatever its registry name is.
-function Get-OurValues($key) {
+$roots = @()
+if ($Browser -in @('Chrome', 'Both')) { $roots += 'HKLM:\SOFTWARE\Policies\Google\Chrome' }
+if ($Browser -in @('Edge', 'Both')) { $roots += 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' }
+
+function Get-Values($key) {
   if (-not (Test-Path $key)) { return @() }
-  $props = Get-ItemProperty -Path $key
-  @($props.PSObject.Properties |
-    Where-Object { $_.Name -notlike 'PS*' -and "$($_.Value)" -like "*;$updateUrl" } |
-    Select-Object -ExpandProperty Name)
+  @((Get-ItemProperty -Path $key).PSObject.Properties |
+    Where-Object { $_.Name -notlike 'PS*' } |
+    ForEach-Object { [pscustomobject]@{ Name = $_.Name; Data = "$($_.Value)" } })
 }
 
-# List policies on Windows only honour numeric value names ("1", "2", ...); the
-# lowest free index wins. A value named after the extension ID is ignored.
+# List policies only honour numeric value names ("1", "2", ...); the lowest free
+# index wins. A value named after the extension ID is ignored.
 function Get-NextIndex($key) {
-  if (-not (Test-Path $key)) { return '1' }
-  $used = @((Get-ItemProperty -Path $key).PSObject.Properties |
-    Where-Object { $_.Name -match '^\d+$' } | ForEach-Object { [int]$_.Name })
+  $used = @(Get-Values $key | Where-Object { $_.Name -match '^\d+$' } | ForEach-Object { [int]$_.Name })
   $i = 1
   while ($used -contains $i) { $i++ }
   return "$i"
 }
 
-if ($Remove) {
-  foreach ($key in $keys) {
-    $names = Get-OurValues $key
-    foreach ($name in $names) {
-      Remove-ItemProperty -Path $key -Name $name
-      Write-Host "removed $name from $key"
+function Set-ListEntry($key, $value) {
+  New-Item -Path $key -Force | Out-Null
+  # numeric keys only; also drop an existing copy so re-runs stay idempotent
+  foreach ($v in (Get-Values $key)) {
+    if ($v.Name -notmatch '^\d+$' -or $v.Data -eq $value) {
+      Remove-ItemProperty -Path $key -Name $v.Name
     }
-    if (-not $names) { Write-Host "nothing to remove in $key" }
   }
-  Write-Host 'Restart the browser to complete the uninstall.'
-  return
+  $target = Get-NextIndex $key
+  Set-ItemProperty -Path $key -Name $target -Value $value -Type String
+  return $target
+}
+
+function Remove-ListEntry($key, [scriptblock]$match) {
+  $removed = 0
+  foreach ($v in (Get-Values $key)) {
+    if (& $match $v.Data) {
+      Remove-ItemProperty -Path $key -Name $v.Name
+      $removed++
+    }
+  }
+  return $removed
 }
 
 # Cache-busted so a fresh release is picked up immediately.
@@ -71,21 +89,31 @@ $appId = if ($node) { $node.GetAttribute('appid') } else { $null }
 if (-not $appId) { throw "no <app appid='...'> in $updateUrl" }
 Write-Host "extension id: $appId"
 
-foreach ($key in $keys) {
-  New-Item -Path $key -Force | Out-Null
-  # Numeric names only: purge non-numeric leftovers (and duplicates), then reuse
-  # our own index or take the next free one.
-  $ours = @(Get-OurValues $key)
-  foreach ($name in @($ours | Where-Object { $_ -notmatch '^\d+$' })) {
-    Remove-ItemProperty -Path $key -Name $name
+if ($Remove) {
+  foreach ($root in $roots) {
+    $f = Remove-ListEntry "$root\ExtensionInstallForcelist" { param($d) $d -like "*;$updateUrl" }
+    $a = Remove-ListEntry "$root\ExtensionInstallAllowlist" { param($d) $d -eq $appId }
+    $s = Remove-ListEntry "$root\ExtensionInstallSources" { param($d) $d -eq $sourcePattern }
+    Write-Host "removed from $root : forcelist=$f allowlist=$a sources=$s"
   }
-  $numeric = @($ours | Where-Object { $_ -match '^\d+$' })
-  foreach ($name in ($numeric | Select-Object -Skip 1)) { Remove-ItemProperty -Path $key -Name $name }
-
-  $target = if ($numeric) { $numeric[0] } else { Get-NextIndex $key }
-  Set-ItemProperty -Path $key -Name $target -Value "$appId;$updateUrl" -Type String
-  Write-Host "force-installed $appId -> $key (value $target)"
+  Write-Host 'Restart the browser; a force-installed copy is removed automatically.'
+  return
 }
 
-Write-Host "`nRestart the browser, then check chrome://policy or edge://policy."
-Write-Host 'Uninstall: .\install-policy.ps1 -Remove -Browser Both'
+foreach ($root in $roots) {
+  if ($Mode -eq 'Force') {
+    # Managed devices only: [BLOCKED] everywhere else.
+    Remove-ListEntry "$root\ExtensionInstallAllowlist" { param($d) $d -eq $appId } | Out-Null
+    $slot = Set-ListEntry "$root\ExtensionInstallForcelist" "$appId;$updateUrl"
+    Write-Host "force-install policy -> $root\ExtensionInstallForcelist (value $slot)"
+  } else {
+    $s1 = Set-ListEntry "$root\ExtensionInstallSources" $sourcePattern
+    $s2 = Set-ListEntry "$root\ExtensionInstallAllowlist" $appId
+    # A leftover forcelist entry only produces a [BLOCKED] error row on personal PCs.
+    Remove-ListEntry "$root\ExtensionInstallForcelist" { param($d) $d -like "*;$updateUrl" } | Out-Null
+    Write-Host "click-install policy -> $root (sources=$s1 allowlist=$s2)"
+  }
+}
+
+Write-Host "`nRestart the browser, check chrome://policy or edge://policy, then install from:"
+Write-Host "  $base/install.html"
