@@ -125,16 +125,28 @@ pnpm crx:release -- --base-url https://gitbruced.github.io/TwoTrack
 4. 開 Netflix，確認 overlay 正常。
 5. 發下一版後等幾小時（或重啟瀏覽器）看版本是否自動跳上去。
 
-## 風險：GitHub Pages 的 CRX MIME
+## GitHub Pages 的 CRX MIME（已實測，可用）
 
-政策安裝流程要求 CRX 以 `Content-Type: application/x-chrome-extension` 回應，否則**政策會被處理但靜默不裝**（[Microsoft troubleshooting](https://learn.microsoft.com/en-us/troubleshoot/microsoft-edge/development/self-host-extension-deploy)）。Chrome 自己的 [host-on-linux](https://developer.chrome.com/docs/extensions/how-to/distribute/host-on-linux) 對「點連結安裝」較寬鬆（`.crx` + `application/octet-stream` 也算），但政策流程以 MIME 為準。
+政策安裝要求 CRX 以 `Content-Type: application/x-chrome-extension` 回應，否則**政策會被處理但靜默不裝**（[Microsoft troubleshooting](https://learn.microsoft.com/en-us/troubleshoot/microsoft-edge/development/self-host-extension-deploy)）。
 
-GitHub Pages **不能自訂 header**：`.crx` 大概是 `application/octet-stream`，且可能帶 `x-content-type-options: nosniff`。所以只有實測能定生死：
+原本的疑慮是 Pages 不能自訂 header。2026-12-07 對部署後的檔案實測，Pages 的 MIME 表本來就認得 `.crx`：
 
-| 主機 | base-url | 現況 |
+```
+GET https://gitbruced.github.io/TwoTrack/twotrack-0.1.0.crx
+HTTP/1.1 200 OK
+Content-Type: application/x-chrome-extension
+Cache-Control: max-age=600
+（無 x-content-type-options: nosniff）
+```
+
+同一次也驗了部署產物是這把金鑰簽的：`Cr24` magic + header 內含金鑰 ID bytes。**所以這條路不需要 Cloudflare 之類的 header 控制。**
+
+只有換 host 時才需要重新確認這一項：
+
+| 主機 | base-url | 備註 |
 |---|---|---|
-| **GitHub Pages**（採用） | `https://gitbruced.github.io/TwoTrack` | 部署後 `curl -sI` 實測；若政策靜默不裝，換下面任一即可，程式與政策都不用改 |
-| Cloudflare Pages（退路） | `https://<project>.pages.dev` | `_headers` 已在產物裡，可控 MIME；同一個 `release/` 直接丟 |
+| **GitHub Pages**（目前） | `https://gitbruced.github.io/TwoTrack` | 實測 MIME 正確；`Cache-Control: max-age=600` 由 Pages 決定 |
+| Cloudflare Pages | `https://<project>.pages.dev` | 需要產物裡的 `_headers` 指定 MIME（已在 `release/` 內） |
 | Tailscale Serve | `https://home.degu-likert.ts.net/twotrack` | 只有 tailnet 內且節點在線時才更新 |
 
 ## 已知成本／限制

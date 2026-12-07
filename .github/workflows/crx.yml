@@ -5,7 +5,8 @@ name: CRX channel
 # docs/distribution.md. The signing key lives in the TT_CRX_KEY secret.
 on:
   push:
-    tags: "v*"
+    tags:
+      - "v*"
   workflow_dispatch:
 
 concurrency:
@@ -48,7 +49,10 @@ jobs:
       - name: Build, sign, emit update.xml
         shell: pwsh
         run: |
-          $base = "${{ vars.CRX_BASE_URL || format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}"
+          # Lowercase literal on purpose: github.event.repository.name keeps the
+          # repo's capitalisation ("TwoTrack"), which would bake a mixed-case
+          # update_url into the manifest. Override with `gh variable set CRX_BASE_URL`.
+          $base = "${{ vars.CRX_BASE_URL || 'https://gitbruced.github.io/TwoTrack' }}"
           node scripts/crx.mjs release --base-url $base
 
       - uses: actions/upload-artifact@v4
