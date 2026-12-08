@@ -1,7 +1,7 @@
 {
   "name": "twotrack",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "TwoTrack — dual subtitle overlay for Netflix (Chrome/Edge, MV3)",
   "license": "MIT",

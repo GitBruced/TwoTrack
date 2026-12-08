@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0](https://github.com/GitBruced/TwoTrack/compare/v0.1.0..v0.2.0) - 2026-12-08
+
+### ⛰️  Features
+
+- *(dist)* Make click-install the default and drop the force-install claim - ([cbd71b9](https://github.com/GitBruced/TwoTrack/commit/cbd71b9f128ed4191944c1ace1b4d55d7cf7f528))
+- *(dist)* Emit install.html so the click-install flow has a referrer - ([ec0dae4](https://github.com/GitBruced/TwoTrack/commit/ec0dae4d3c659a95a13173c4d81662ad396f3020))
+- *(dist)* Publish the CRX channel from CI to GitHub Pages - ([642faae](https://github.com/GitBruced/TwoTrack/commit/642faae2938015e55f228f9abe6d217d96b0a178))
+- *(dist)* Self-hosted signed CRX channel with policy install - ([6deb436](https://github.com/GitBruced/TwoTrack/commit/6deb436e37aed60af6b1cb37484c1aca2bd3732c))
+
+### 🐛 Bug Fixes
+
+- *(dist)* Numeric forcelist value names, and document the managed-device wall - ([d8f34ff](https://github.com/GitBruced/TwoTrack/commit/d8f34ffd2f8759af74e31d3220ec9ce8968f4f61))
+- *(deploy)* Fail loudly when -BaseUrl is not a URL - ([5621684](https://github.com/GitBruced/TwoTrack/commit/56216844e8ff8916843e1a862367283f4b0a8e87))
+- *(ci)* Bake the lowercase base URL and use the array form for the tag filter - ([c7de757](https://github.com/GitBruced/TwoTrack/commit/c7de7577123d794d0680d56d8600873a763f5421))
+- *(ci)* Give the Pages artifact its own job boundary - ([a114800](https://github.com/GitBruced/TwoTrack/commit/a114800e1cc61c043b442bb29015f3675265cc32))
+
+### 📚 Documentation
+
+- *(dist)* The click-install path fails on unmanaged Windows too - ([b413f87](https://github.com/GitBruced/TwoTrack/commit/b413f87fb0f2914c1bfdc318d57041b20d319cc7))
 ## [0.1.0] - 2026-12-06
 
 ### ⛰️  Features
