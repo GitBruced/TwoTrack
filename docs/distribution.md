@@ -162,7 +162,8 @@ Cache-Control: max-age=600
 |---|---|
 | `ExtensionInstallForcelist`（強制安裝） | ✗ `[BLOCKED]`：未 join AD／Entra 的機器只允許商店來源 |
 | 網址列貼上 `.crx` | ✗ `CRX_REQUIRED_PROOF_MISSING`：貼網址沒有 referrer |
-| **從允許來源的頁面點連結安裝**（`ExtensionInstallSources` + `ExtensionInstallAllowlist`） | **✓ 成功**：裝好可用，之後版本更新走 `update_url` |
+| 從允許來源的頁面點連結安裝（`ExtensionInstallSources` + `ExtensionInstallAllowlist`） | **✓ 成功**：裝好可用，之後版本更新走 `update_url` |
+| 已安裝副本自動更新 | **✓ 實測**：`update.xml` 升到 0.2.0 後，重啟 Edge 即自動變成 0.2.0 |
 
 **關鍵是 referrer。** `ExtensionInstallSources` 比對的是「觸發安裝那一頁的 origin」，不是 CRX 的來源；所以 `release/install.html` 上放了一顆真正的 `<a href>`，必須從那一頁點。Chrome DevRel 在 chromium-extensions 的原話：*"we are checking the origin that triggered the install, not the origin you are installing from"*。
 
@@ -187,7 +188,7 @@ Cache-Control: max-age=600
 
 - **ID 變更一次**：這個 commit 之後 manifest 帶 `key`，先前「載入未封裝」的實例（路徑 hash ID）要移除重載，`chrome.storage` 設定會重置一次。
 - 移除 `ExtensionInstallForcelist` 的瞬間，該 ID 會被自動卸載（政策強制安裝不可由使用者停用）。
-- 更新檢查吃 24 小時級別的排程；急著驗就重啟瀏覽器。
+- 更新檢查是小時級排程，但**重啟瀏覽器就會立刻觸發一次**（2026-12-08 實測 0.1.0 → 0.2.0）。
 - 只對「寫了政策」的機器有效，不是給公眾下載的通道。
 
 ## 未納入
