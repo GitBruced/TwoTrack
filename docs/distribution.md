@@ -89,6 +89,13 @@ gh secret set TT_CRX_KEY < "$LOCALAPPDATA/TwoTrack/signing/twotrack.pem"
 
 # 3. （已完成）Pages 來源 = GitHub Actions
 gh api -X POST repos/GitBruced/TwoTrack/pages -f build_type=workflow
+
+# 4. （已完成）讓 tag 也能部署：github-pages 環境預設只允許 main 分支，
+#    tag 推上去會被 "Tag ... is not allowed to deploy to github-pages" 擋掉
+TOKEN=$(gh auth token)
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+  -d '{"name":"v*","type":"tag"}' \
+  "https://api.github.com/repos/GitBruced/TwoTrack/environments/github-pages/deployment-branch-policies"
 ```
 
 可選：`gh variable set CRX_BASE_URL --body https://<自訂網域>` 覆寫 workflow 內預設的 base URL。
